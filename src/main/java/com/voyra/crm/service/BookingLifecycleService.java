@@ -55,6 +55,8 @@ public class BookingLifecycleService {
     // Accounts generate the invoice from a draft (InvoiceDocumentService#createDrafts), or upload one
     // raised in the agency's own software.
     static final String GENERATE_INVOICE = "GENERATE_INVOICE";
+    // Accounts mark a booking checked (BookingService#setVerified); only a verified booking is invoiced.
+    static final String MARK_VERIFIED = "MARK_VERIFIED";
     static final String RECORD_PAYMENT = "RECORD_PAYMENT";
     static final String REFUND_CLIENT = "REFUND_CLIENT";
     static final String SUPPLIER_REFUND = "SUPPLIER_REFUND";
@@ -63,6 +65,9 @@ public class BookingLifecycleService {
     static final String CROSS_CHECK = "CROSS_CHECK";
 
     enum Viewer { OWNER, AGENT, ACCOUNTANT }
+
+    private static final java.time.format.DateTimeFormatter VERIFIED_ON =
+            java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
 
     /** Everything the steps are computed from, gathered once so the computation itself stays pure. */
     record Facts(Booking booking, int documentCount, List<Invoice> invoices, List<PaymentReceipt> receipts,
@@ -282,6 +287,14 @@ public class BookingLifecycleService {
         steps.add(step("VOUCHER", f.documentCount() > 0 ? (unpriced ? "PARTIAL" : "DONE") : cancelled ? "NA" : "OPEN",
                 f.documentCount() > 0 ? f.documentCount() + " voucher" + (f.documentCount() == 1 ? "" : "s") + " uploaded"
                         + (unpriced ? " - add the cost and markup to confirm" : "") : "No voucher uploaded yet"));
+        // Checked by Accounts: marked verified, or already invoiced (BookingNextStep and the list read it the same way).
+        boolean verified = b.getVerifiedAt() != null || invoicedTotal.signum() > 0;
+        boolean verifiable = status == BookingStatus.CONFIRMED || status == BookingStatus.COMPLETED;
+        steps.add(step("VERIFIED", verified ? "DONE" : cancelled ? "NA" : verifiable ? "OPEN" : "WAITING",
+                b.getVerifiedAt() != null ? "Verified by " + Objects.toString(b.getVerifiedBy(), "Accounts") + " on " + VERIFIED_ON.format(b.getVerifiedAt())
+                        : verified ? "Invoiced, so it counts as verified"
+                        : cancelled ? "Not needed" : verifiable ? "Not verified yet - Accounts verify it before it can be invoiced"
+                        : "Accounts verify it once it is confirmed"));
         steps.add(step("INVOICE", invoiced ? (uninvoiced.signum() > 0 ? "PARTIAL" : "DONE") : cancelled ? "NA" : "OPEN",
                 invoiced ? "Invoiced " + money(invoicedTotal, currency) + (uninvoiced.signum() > 0 ? " · " + money(uninvoiced, currency) + " added since the last invoice" : "")
                         : liveInvoices.isEmpty() ? "Not invoiced yet" : "Draft invoice not issued yet"));
@@ -305,8 +318,9 @@ public class BookingLifecycleService {
         if (ops && !cancelled && !BookingService.waitingForVoyra(b)) actions.add(UPLOAD_VOUCHER);
         if (ops && live) actions.add(CANCEL);
         if (accounts && !cancelled && (invoiced ? uninvoiced.signum() > 0 : nz(b.getSellingPrice()).signum() > 0)) {
-            if (status != BookingStatus.PENDING) actions.add(GENERATE_INVOICE);
+            if (status != BookingStatus.PENDING && verified) actions.add(GENERATE_INVOICE);
         }
+        if (accounts && verifiable && !verified) actions.add(MARK_VERIFIED);
         // Only while something is still to collect: invoiced and unpaid, not invoiced yet (held as an advance until the
         // invoice), a voucher added since the last invoice, or a cancelled booking's charges. A fully paid booking has none.
         if (accounts && toCollect.signum() > 0 && !BookingService.waitingForVoyra(b)) actions.add(RECORD_PAYMENT);

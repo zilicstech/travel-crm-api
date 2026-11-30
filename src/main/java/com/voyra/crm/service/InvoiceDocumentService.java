@@ -154,6 +154,7 @@ public class InvoiceDocumentService {
                 throw new IllegalArgumentException("One invoice takes bookings of the same client, supplier, agent and invoice type only - "
                         + ref + " differs from " + BookingService.bookingRef(first.getBookingNumber()));
             }
+            requireVerified(b);
             if (invoiceLineSource.draftOf(b.getId()) != null) {
                 throw new IllegalStateException(ref + " is already on a draft invoice - open that draft instead");
             }
@@ -182,7 +183,7 @@ public class InvoiceDocumentService {
                     tax.setVisibleToCustomer(true);
                     draft.setTaxes(List.of(tax));
                 });
-        InvoiceResponse created = draftFrom(draft);
+        InvoiceResponse created = draftFrom(draft, false);
         log.info("Draft invoice created for bookings: id={}, bookings={}", created.getId(), ids);
         return created;
     }
@@ -233,6 +234,16 @@ public class InvoiceDocumentService {
 
     @Transactional
     public InvoiceResponse createDraft(InvoiceDraftRequest request) {
+        return clientDraft(request, true);
+    }
+
+    /** The cancellation-charges invoice: the cancel itself bills it, whether Accounts verified the booking or not. */
+    @Transactional
+    public InvoiceResponse createCancellationChargesDraft(InvoiceDraftRequest request) {
+        return clientDraft(request, false);
+    }
+
+    private InvoiceResponse clientDraft(InvoiceDraftRequest request, boolean mustBeVerified) {
         // Charges print on the tax invoice: only the server sets them, from a voucher (createDrafts).
         if (request.getLines() != null) request.getLines().forEach(l -> {
             l.setCharges(null);
@@ -241,10 +252,10 @@ public class InvoiceDocumentService {
             l.setPurchaseCurrency(null);
             l.setPurchaseRate(null);
         });
-        return draftFrom(request);
+        return draftFrom(request, mustBeVerified);
     }
 
-    private InvoiceResponse draftFrom(InvoiceDraftRequest request) {
+    private InvoiceResponse draftFrom(InvoiceDraftRequest request, boolean mustBeVerified) {
         if (request.getBookingId() == null || request.getBookingId().isBlank()) {
             throw new IllegalArgumentException("bookingId is required");
         }
@@ -254,6 +265,7 @@ public class InvoiceDocumentService {
             throw new IllegalStateException("Cannot invoice a cancelled booking");
         }
         assertNotWaitingForVoyra(booking);
+        if (mustBeVerified) requireVerified(booking);
         // Several tax invoices are legal against one booking now (advance + balance) - the
         // invariant that actually needs enforcing is "never two editable drafts competing for
         // the same booking", matching the DB's idx_invoice_booking_draft partial unique index.
@@ -802,6 +814,15 @@ public class InvoiceDocumentService {
         if (BookingService.waitingForVoyra(booking)) {
             throw new com.voyra.crm.exception.BookingConflictException("WAITING_FOR_VOYRA",
                     "Voyra is still booking this; bill and collect once it is confirmed", Map.of());
+        }
+    }
+
+    /** Only a booking Accounts checked is invoiced: marked verified, or invoiced already (a voucher added since is billed). */
+    private static void requireVerified(Booking booking) {
+        if (booking.getVerifiedAt() == null && (booking.getInvoicedTotalInr() == null || booking.getInvoicedTotalInr().signum() <= 0)) {
+            throw new com.voyra.crm.exception.BookingConflictException("NOT_VERIFIED",
+                    BookingService.bookingRef(booking.getBookingNumber()) + " isn't verified yet - mark it verified before invoicing it",
+                    Map.of("bookingId", booking.getId()));
         }
     }
 

@@ -20,7 +20,7 @@ public class BookingLifecycleResponse {
     @Schema(example = "f47ac10b-58cc-4372-a567-0e02b2c3d479")
     private String bookingId;
 
-    @Schema(description = "The lifecycle steps in order: CREATED, VOUCHER, INVOICE, PAYMENT, then CANCELLED, CLIENT_REFUND, SUPPLIER_REFUND once cancelled")
+    @Schema(description = "The lifecycle steps in order: CREATED, VOUCHER, VERIFIED, INVOICE, PAYMENT, then CANCELLED, CLIENT_REFUND, SUPPLIER_REFUND once cancelled")
     private List<Step> steps;
 
     @Schema(description = "Actions this caller may take now - the UI shows a button only for these",

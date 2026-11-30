@@ -771,6 +771,16 @@ ticks any booking, Mark verified / Undo verified act on the ticked ones, Create 
 invoice, a green Verified tag shows who and when. Tests: `BookingServiceTest`, `BookingNextStepTest`,
 `BookingSpecificationsTest`, `BookingControllersWebTest`, `BookingsList.test.tsx`.
 
+**Verify before invoicing (2026-11-30, owner ruling).** Only a verified booking is invoiced; bookings confirmed before this
+release were left unverified, so Accounts verify each before its first invoice. `InvoiceDocumentService.createDraft` and
+`createDrafts` (each booking) refuse an unverified booking with 409 `NOT_VERIFIED`; an invoiced booking counts as verified, and
+the cancellation-charges invoice goes through `createCancellationChargesDraft`, which skips the check. The lifecycle gains a
+VERIFIED step (between VOUCHER and INVOICE) and the `MARK_VERIFIED` action for owner and accountant; `GENERATE_INVOICE` waits
+for it. Frontend: a Verified column (green / red) and a toolbar "Verified or not" filter for owner and accountant, Create draft
+invoice disabled with the unverified booking named, the stepper's Mark verified button with Generate invoice shown disabled.
+Tests: `InvoiceDocumentServiceTest`, `BookingLifecycleServiceTest`, `BookingInvoiceIssuerTest`, `LifecycleTracker.test.tsx`,
+`BookingManage.test.tsx`, `BookingsList.test.tsx`; e2e `combined-invoice.spec.ts` verifies through the list, `apiVerify` elsewhere.
+
 ## Live counts 2026-11-27
 
 The sidebar counts used to be re-read every minute and on every focus, each time behind the blocking loader. Now the

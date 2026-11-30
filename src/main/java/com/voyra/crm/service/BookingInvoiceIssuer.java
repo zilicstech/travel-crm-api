@@ -100,7 +100,7 @@ public class BookingInvoiceIssuer {
         draft.setLines(List.of(line));
         applyDefaultGst(draft, booking);
         draft.setTaxes(null); // no GST on cancellation charges (owner ruling 2026-11-27); the supply nature stays
-        String id = invoiceDocumentService.createDraft(draft).getId();
+        String id = invoiceDocumentService.createCancellationChargesDraft(draft).getId();
         return invoiceDocumentService.issue(id);
     }
 }

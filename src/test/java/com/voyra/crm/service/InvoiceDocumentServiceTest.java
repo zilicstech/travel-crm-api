@@ -126,7 +126,7 @@ class InvoiceDocumentServiceTest {
     }
 
     private Booking booking() {
-        return Booking.builder().id("B1").clientId("K1").clientName("Arjun Mehta").agentId("A1").agentName("Liam")
+        return Booking.builder().verifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0)).id("B1").clientId("K1").clientName("Arjun Mehta").agentId("A1").agentName("Liam")
                 .type(BookingType.PACKAGE).destination("Dubai").bookingStatus(BookingStatus.CONFIRMED)
                 .paymentStatus(PaymentStatus.PENDING).build();
     }
@@ -220,7 +220,7 @@ class InvoiceDocumentServiceTest {
         // Air booking -> InvoiceServiceCategory.AIR_INTERNATIONAL -> defaults to COMMISSION_AGENT
         // (Decision 8). sellingPrice 50000, cost components total 40000 -> fee is 10000, and GST
         // must be computed off that 10000, not the 50000 the line item/taxableValue carries.
-        Booking flightBooking = Booking.builder().id("B1").clientId("K1").clientName("Arjun Mehta")
+        Booking flightBooking = Booking.builder().verifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0)).id("B1").clientId("K1").clientName("Arjun Mehta")
                 .agentId("A1").agentName("Liam").type(BookingType.FLIGHT).internationalTrip(true)
                 .destination("Addis Ababa").bookingStatus(BookingStatus.CONFIRMED)
                 .paymentStatus(PaymentStatus.PENDING).sellingPrice(new BigDecimal("50000.00")).build();
@@ -296,6 +296,45 @@ class InvoiceDocumentServiceTest {
     }
 
     @Test
+    void onlyABookingAccountsVerifiedIsInvoiced() {
+        Booking unverified = booking();
+        unverified.setVerifiedAt(null);
+        unverified.setBookingNumber(42L);
+        unverified.setInvoicedTotalInr(null);
+        when(bookingRepository.findById("B1")).thenReturn(Optional.of(unverified));
+        InvoiceDraftRequest request = new InvoiceDraftRequest();
+        request.setBookingId("B1");
+        request.setSupplyNature(SupplyNature.DOMESTIC_PACKAGE);
+        assertThatThrownBy(() -> invoiceDocumentService.createDraft(request))
+                .isInstanceOf(com.voyra.crm.exception.BookingConflictException.class)
+                .hasMessage("BK00000042 isn't verified yet - mark it verified before invoicing it")
+                .extracting("code").isEqualTo("NOT_VERIFIED");
+        unverified.setInvoicedTotalInr(java.math.BigDecimal.ZERO);
+        assertThatThrownBy(() -> invoiceDocumentService.createDraft(request)).extracting("code").isEqualTo("NOT_VERIFIED");
+
+        // Invoiced already counts as verified (a voucher added since is billed); the cancellation charges are billed regardless.
+        when(invoiceRepository.existsByBookingIdAndDocumentTypeAndStatus(any(), any(), any())).thenReturn(true);
+        unverified.setInvoicedTotalInr(new java.math.BigDecimal("100"));
+        assertThatThrownBy(() -> invoiceDocumentService.createDraft(request)).hasMessageContaining("Finish or cancel the existing draft");
+    }
+
+    @Test
+    void theCancellationChargesAreBilledOnABookingNobodyVerified() {
+        Booking unverified = booking();
+        unverified.setVerifiedAt(null);
+        when(bookingRepository.findById("B1")).thenReturn(Optional.of(unverified));
+        when(invoiceRepository.existsByBookingIdAndDocumentTypeAndStatus(any(), any(), any())).thenReturn(false);
+        when(clientService.findAccessibleClient("K1")).thenReturn(client());
+        when(invoiceRepository.existsById(any())).thenReturn(false);
+        when(invoiceLineItemRepository.existsById(any())).thenReturn(false);
+        InvoiceDraftRequest request = new InvoiceDraftRequest();
+        request.setBookingId("B1");
+        request.setLines(List.of(lineRequest()));
+
+        assertThat(invoiceDocumentService.createCancellationChargesDraft(request).getGrandTotal()).isEqualByComparingTo("50000.00");
+    }
+
+    @Test
     void createDraftRejectsASecondDraftOnTheSameBooking() {
         when(bookingRepository.findById("B1")).thenReturn(Optional.of(booking()));
         when(invoiceRepository.existsByBookingIdAndDocumentTypeAndStatus(
@@ -352,7 +391,7 @@ class InvoiceDocumentServiceTest {
 
     @Test
     void createDraftWithNoLinesDerivesThemFromBookingPassengers() {
-        Booking flightBooking = Booking.builder().id("B1").clientId("K1").clientName("Arjun Mehta")
+        Booking flightBooking = Booking.builder().verifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0)).id("B1").clientId("K1").clientName("Arjun Mehta")
                 .agentId("A1").agentName("Liam").type(BookingType.FLIGHT).internationalTrip(true)
                 .destination("Addis Ababa").bookingStatus(BookingStatus.CONFIRMED)
                 .paymentStatus(PaymentStatus.PENDING).pnr("LVBJAY").build();
@@ -424,7 +463,7 @@ class InvoiceDocumentServiceTest {
 
     @Test
     void issuingAPrincipalInvoiceForAFutureDepartureDefersRevenueInTheJournal() {
-        Booking futureBooking = Booking.builder().id("B1").departureDate(LocalDate.now().plusDays(30)).build();
+        Booking futureBooking = Booking.builder().verifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0)).id("B1").departureDate(LocalDate.now().plusDays(30)).build();
         Invoice draft = Invoice.builder()
                 .id("I1").documentType(InvoiceDocumentType.TAX_INVOICE).status(InvoiceLifecycle.DRAFT).supplyNature(SupplyNature.AIR_TICKET)
                 .clientId("K1").clientName("Arjun Mehta").agentId("A1").bookingId("B1")
@@ -640,7 +679,7 @@ class InvoiceDocumentServiceTest {
     // ---- several bookings on one invoice ----------------------------------------------------
 
     private Booking flight(String id, long number, String client, String vendor, String price, String cost) {
-        return Booking.builder().id(id).bookingNumber(number).clientId(client).clientName("Vishal").agentId("A1").agentName("Liam")
+        return Booking.builder().verifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0)).id(id).bookingNumber(number).clientId(client).clientName("Vishal").agentId("A1").agentName("Liam")
                 .vendorId(vendor).supplier("MMT").type(BookingType.FLIGHT).internationalTrip(true).destination("Dubai")
                 .bookingStatus(BookingStatus.CONFIRMED).paymentStatus(PaymentStatus.PENDING)
                 .sellingPrice(new BigDecimal(price)).netCost(new BigDecimal(cost)).build();
@@ -708,6 +747,15 @@ class InvoiceDocumentServiceTest {
         // On its own it needs no supplier; combined, it does.
         assertThatThrownBy(() -> invoiceDocumentService.createDrafts(List.of("B1", "B4")))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("BK00000045 has no supplier");
+    }
+
+    @Test
+    void aCombinedDraftNeedsEveryBookingVerified() {
+        Booking second = flight("B2", 43, "K1", "V1", "10000", "9000");
+        second.setVerifiedAt(null);
+        twoFlights(flight("B1", 42, "K1", "V1", "107800", "105800"), second);
+        assertThatThrownBy(() -> invoiceDocumentService.createDrafts(List.of("B1", "B2")))
+                .hasMessage("BK00000043 isn't verified yet - mark it verified before invoicing it");
     }
 
     @Test

@@ -157,7 +157,7 @@ class InvoiceDocumentServiceCoverageTest {
     }
 
     private Booking booking(String id, long number) {
-        return Booking.builder().id(id).bookingNumber(number).clientId("K1").clientName("Asha").agentId("A1").agentName("Liam")
+        return Booking.builder().verifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0)).id(id).bookingNumber(number).clientId("K1").clientName("Asha").agentId("A1").agentName("Liam")
                 .vendorId("V1").supplier("Agoda").type(BookingType.HOTEL).destination("Goa").leadId("L-" + id)
                 .bookingStatus(BookingStatus.CONFIRMED).build();
     }

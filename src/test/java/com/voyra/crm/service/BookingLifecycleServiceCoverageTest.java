@@ -249,6 +249,7 @@ class BookingLifecycleServiceCoverageTest {
     void aCompletedBookingWithADraftAndAProformaIsNotInvoicedYet() {
         Booking b = booking(BookingStatus.COMPLETED);
         b.setSupplier("  Agoda  ");
+        b.setVerifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0));
         Invoice draft = invoice("I1", InvoiceLifecycle.DRAFT, "0");
         Invoice proforma = invoice("I2", InvoiceLifecycle.PROFORMA_ISSUED, "0");
         proforma.setDocumentType(InvoiceDocumentType.PROFORMA);

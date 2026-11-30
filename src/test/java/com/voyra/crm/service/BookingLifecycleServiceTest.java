@@ -128,10 +128,11 @@ class BookingLifecycleServiceTest {
     void freshPendingBookingHasEverythingAheadOfIt() {
         BookingLifecycleResponse r = BookingLifecycleService.build(facts(booking(BookingStatus.PENDING), 0, List.of(), List.of(), "0"), Viewer.OWNER);
 
-        assertThat(states(r)).containsEntry("CREATED", "DONE").containsEntry("VOUCHER", "OPEN").containsEntry("INVOICE", "OPEN")
-                .containsEntry("PAYMENT", "OPEN").doesNotContainKey("CANCELLED");
+        assertThat(states(r)).containsEntry("CREATED", "DONE").containsEntry("VOUCHER", "OPEN").containsEntry("VERIFIED", "WAITING")
+                .containsEntry("INVOICE", "OPEN").containsEntry("PAYMENT", "OPEN").doesNotContainKey("CANCELLED");
         // Paying the supplier is Accounts' job on the supplier bill, not a booking step.
-        assertThat(r.getSteps()).extracting(BookingLifecycleResponse.Step::getKey).containsExactly("CREATED", "VOUCHER", "INVOICE", "PAYMENT");
+        assertThat(r.getSteps()).extracting(BookingLifecycleResponse.Step::getKey).containsExactly("CREATED", "VOUCHER", "VERIFIED", "INVOICE", "PAYMENT");
+        assertThat(r.getSteps().get(2).getSummary()).isEqualTo("Accounts verify it once it is confirmed");
         assertThat(r.getSteps().get(0).getSummary()).startsWith("Pending");
         assertThat(r.getAllowedActions()).containsExactlyInAnyOrder("UPLOAD_VOUCHER", "CANCEL", "RECORD_PAYMENT");
         assertThat(r.getToCollectInr()).isEqualByComparingTo("10000");
@@ -167,7 +168,9 @@ class BookingLifecycleServiceTest {
         assertThat(paid.getToCollectInr()).isEqualByComparingTo("0");
         assertThat(paid.getAllowedActions()).doesNotContain("RECORD_PAYMENT");
 
-        BookingLifecycleResponse paidAhead = BookingLifecycleService.build(new Facts(booking(BookingStatus.CONFIRMED), 1, List.of(), List.of(), List.of(), List.of(),
+        Booking verified = booking(BookingStatus.CONFIRMED);
+        verified.setVerifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0));
+        BookingLifecycleResponse paidAhead = BookingLifecycleService.build(new Facts(verified, 1, List.of(), List.of(), List.of(), List.of(),
                 d("10000"), BigDecimal.ZERO), Viewer.ACCOUNTANT);
         assertThat(paidAhead.getAllowedActions()).contains("GENERATE_INVOICE").doesNotContain("RECORD_PAYMENT");
     }
@@ -549,8 +552,41 @@ class BookingLifecycleServiceTest {
 
     @Test
     void theInvoiceStepOffersGenerateOnceConfirmed() {
-        stubBooking(booking(BookingStatus.CONFIRMED));
-        assertThat(service.getLifecycle("B1").getAllowedActions()).contains("GENERATE_INVOICE");
+        Booking b = booking(BookingStatus.CONFIRMED);
+        b.setVerifiedAt(java.time.LocalDateTime.of(2026, 11, 1, 10, 0));
+        stubBooking(b);
+        assertThat(service.getLifecycle("B1").getAllowedActions()).contains("GENERATE_INVOICE").doesNotContain("MARK_VERIFIED");
+    }
+
+    @Test
+    void aBookingIsInvoicedOnlyOnceAccountsVerifiedIt() {
+        Booking b = booking(BookingStatus.CONFIRMED);
+        Facts f = new Facts(b, 1, List.of(), List.of(), List.of(), List.of(), BigDecimal.ZERO, BigDecimal.ZERO);
+        BookingLifecycleResponse open = BookingLifecycleService.build(f, Viewer.ACCOUNTANT);
+        assertThat(states(open)).containsEntry("VERIFIED", "OPEN");
+        assertThat(open.getSteps().get(2).getSummary()).isEqualTo("Not verified yet - Accounts verify it before it can be invoiced");
+        assertThat(open.getAllowedActions()).contains("MARK_VERIFIED").doesNotContain("GENERATE_INVOICE");
+        assertThat(BookingLifecycleService.build(f, Viewer.AGENT).getAllowedActions()).doesNotContain("MARK_VERIFIED");
+
+        b.setVerifiedAt(java.time.LocalDateTime.of(2026, 11, 27, 18, 5));
+        b.setVerifiedBy("Priya");
+        BookingLifecycleResponse done = BookingLifecycleService.build(f, Viewer.OWNER);
+        assertThat(states(done)).containsEntry("VERIFIED", "DONE");
+        assertThat(done.getSteps().get(2).getSummary()).isEqualTo("Verified by Priya on 27 Nov 2026");
+        assertThat(done.getAllowedActions()).contains("GENERATE_INVOICE").doesNotContain("MARK_VERIFIED");
+        b.setVerifiedBy(null);
+        assertThat(BookingLifecycleService.build(f, Viewer.OWNER).getSteps().get(2).getSummary()).isEqualTo("Verified by Accounts on 27 Nov 2026");
+
+        b.setVerifiedAt(null);
+        b.setInvoicedTotalInr(d("10000"));
+        assertThat(BookingLifecycleService.build(f, Viewer.OWNER).getSteps().get(2).getSummary()).isEqualTo("Invoiced, so it counts as verified");
+
+        b.setInvoicedTotalInr(BigDecimal.ZERO);
+        b.setBookingStatus(BookingStatus.CANCELLED);
+        BookingLifecycleResponse cancelled = BookingLifecycleService.build(f, Viewer.OWNER);
+        assertThat(states(cancelled)).containsEntry("VERIFIED", "NA");
+        assertThat(cancelled.getSteps().get(2).getSummary()).isEqualTo("Not needed");
+        assertThat(cancelled.getAllowedActions()).doesNotContain("MARK_VERIFIED");
     }
 
     @Test
