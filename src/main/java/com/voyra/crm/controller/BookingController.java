@@ -268,6 +268,7 @@ public class BookingController {
     }
 
     @GetMapping("/{id}/cost-components")
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
     @Operation(summary = "List a booking's per-supplier cost components",
             description = "Empty for a booking placed before cost components existed - its net cost stays the single blended figure it always was.")
     public ResponseEntity<List<BookingCostComponentResponse>> listCostComponents(@PathVariable String id) {

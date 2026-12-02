@@ -1050,8 +1050,11 @@ public class BookingService {
         VOUCHER_AUDITED.put("notes", "notes");
     }
 
+    /** Blank and unset read the same, so a form that sends "" for an empty note records no change. */
     static Map<String, String> voucherSnapshot(BookingDocument d) {
-        return AuditSnapshot.of(d, VOUCHER_AUDITED.keySet().toArray(String[]::new));
+        Map<String, String> snapshot = AuditSnapshot.of(d, VOUCHER_AUDITED.keySet().toArray(String[]::new));
+        snapshot.replaceAll((k, v) -> v == null || v.isBlank() ? null : v);
+        return snapshot;
     }
 
     /** What a voucher's edit changed, each named "Voucher ABC123: purchase price" so History reads it as is. */
@@ -1066,9 +1069,13 @@ public class BookingService {
     static String voucherSummary(BookingDocument d) {
         return words(d.getDocType().name())
                 + (d.getReferenceNumber() == null || d.getReferenceNumber().isBlank() ? "" : " " + d.getReferenceNumber().trim())
-                + ", purchase " + Objects.toString(d.getNetCost(), "0") + ", selling " + Objects.toString(d.getSellingPrice(), "0")
-                + (d.getPaymentMode() == null ? "" : ", paid by " + words(d.getPaymentMode().name()))
+                + ", purchase " + amount(d.getNetCost()) + ", selling " + amount(d.getSellingPrice())
+                + (d.getPaymentMode() == null ? "" : ", paid by " + (d.getPaymentMode() == com.voyra.crm.enums.PaymentMode.UPI ? "UPI" : words(d.getPaymentMode().name())))
                 + (d.getPaymentRef() == null ? "" : " " + d.getPaymentRef());
+    }
+
+    private static String amount(java.math.BigDecimal v) {
+        return v.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(); // a voucher's cost and price are never null (builder default 0)
     }
 
     private static String words(String constant) {
@@ -1666,6 +1673,13 @@ public class BookingService {
                         throw new com.voyra.crm.exception.BookingConflictException("NOT_VERIFIABLE", ref + " can't be verified: only a confirmed or completed booking can",
                                 Map.of("bookingId", b.getId()));
                     });
+        } else {
+            // a booking on a draft invoice stays verified, so only a verified booking is ever issued (2026-12-02)
+            bookings.stream().filter(b -> b.getVerifiedAt() != null && invoiceLineSource.draftOf(b.getId()) != null).findFirst().ifPresent(b -> {
+                String ref = Objects.requireNonNullElse(bookingRef(b.getBookingNumber()), b.getId());
+                throw new com.voyra.crm.exception.BookingConflictException("ON_DRAFT_INVOICE",
+                        ref + " is on a draft invoice - cancel the draft before undoing verified", Map.of("bookingId", b.getId()));
+            });
         }
         String by = authorResolver.resolveCurrentAuthor().name();
         for (Booking b : bookings) {

@@ -796,6 +796,11 @@ History. Tests: `BookingDocumentServiceTest`, `BookingServiceCoverageTest`, `Boo
 `AgencyControllersWebTest`, `BookingLifecycleServiceTest`, `BookingsList.test.tsx`, `BookingDocuments.test.tsx`,
 `BookingManage.test.tsx`, `RecordHistoryModal.test.tsx`.
 
+Pre-merge fixes: the accountant may read `GET /api/clients/{id}/members`, `/credit`, `/api/agency/markup-defaults` and a
+booking's cost components (the voucher form reads them); `setVerified(false)` refuses a booking on a draft invoice (409
+`ON_DRAFT_INVOICE`), closing verify, draft, undo, issue; the New invoice picker lists verified or invoiced bookings only; the
+voucher History snapshot reads blank as unset and the summary prints two decimals and "UPI".
+
 ## Live counts 2026-11-27
 
 The sidebar counts used to be re-read every minute and on every focus, each time behind the blocking loader. Now the

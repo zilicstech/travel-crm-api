@@ -114,10 +114,13 @@ class CrmControllersWebTest {
 
     @Test
     void anAccountantHasNoClientWorkspace() throws Exception {
-        mvc.perform(get("/api/clients/C1/members").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
+        // ...but reads a client's travellers and credit for the voucher form (client 2026-12-02: Accounts add vouchers)
+        mvc.perform(get("/api/clients/C1/members").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(get("/api/clients/C1/credit").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(delete("/api/clients/C1/members/M1/documents/D1").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
         mvc.perform(get("/api/leads").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
         mvc.perform(get("/api/visas").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
-        verifyNoInteractions(memberService, leadService, visaService);
+        verifyNoInteractions(leadService, visaService);
     }
 
     @Test

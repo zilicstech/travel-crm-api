@@ -78,6 +78,7 @@ class BookingControllersWebTest {
         mvc.perform(json(patch(B + "/B1/deadlines"), "{}").with(as(UserType.AGENT))).andExpect(status().isOk());
         mvc.perform(post(B + "/B1/feedback-link").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
         mvc.perform(get(B + "/B1/cost-components").with(as(UserType.AGENT))).andExpect(status().isOk());
+        mvc.perform(get(B + "/B1/cost-components").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
         mvc.perform(json(put(B + "/B1/cost-components"), "[{\"serviceType\":\"" + ServiceType.values()[0] + "\",\"netCost\":100}]")
                 .with(as(UserType.AGENT))).andExpect(status().isOk());
         mvc.perform(delete(B + "/B1").with(as(UserType.AGENCY_OWNER))).andExpect(status().isNoContent());
@@ -95,7 +96,7 @@ class BookingControllersWebTest {
         verify(bookingService).updatePaymentStatus(eq("B1"), any());
         verify(bookingService).updateDeadlines(eq("B1"), any());
         verify(feedbackLinkService).generateLink("B1");
-        verify(bookingService).listCostComponents("B1");
+        verify(bookingService, org.mockito.Mockito.times(2)).listCostComponents("B1");
         verify(bookingService, org.mockito.Mockito.times(2)).replaceCostComponents(eq("B1"), anyList());
         verify(bookingService).deleteBooking("B1");
     }

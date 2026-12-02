@@ -43,6 +43,8 @@ public class ClientSubResourceController {
     private final MemberService memberService;
 
     @GetMapping("/members")
+    // the accountant ticks a ticket's travellers too (client 2026-12-02: Accounts add vouchers)
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
     @Operation(summary = "List a client's active members",
             description = "This is the picker the Add Lead wizard reads from when choosing travellers.")
     public ResponseEntity<List<MemberResponse>> listMembers(@PathVariable String clientId) {

@@ -150,9 +150,10 @@ class AgencyControllersWebTest {
         String type = ServiceType.values()[0].name();
         String body = "{\"mode\":\"" + MarkupMode.values()[0] + "\",\"value\":10}";
         mvc.perform(get("/api/agency/markup-defaults").with(as(UserType.AGENT))).andExpect(status().isOk());
+        mvc.perform(get("/api/agency/markup-defaults").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
         mvc.perform(json(put("/api/agency/markup-defaults/" + type), body).with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
         mvc.perform(json(put("/api/agency/markup-defaults/" + type), body).with(as(UserType.AGENT))).andExpect(status().isForbidden());
-        verify(markupDefaultService).list();
+        verify(markupDefaultService, org.mockito.Mockito.times(2)).list();
         verify(markupDefaultService).upsert(eq(ServiceType.values()[0]), any());
     }
 

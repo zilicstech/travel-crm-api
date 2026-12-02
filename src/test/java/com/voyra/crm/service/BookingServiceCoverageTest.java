@@ -1668,8 +1668,13 @@ class BookingServiceCoverageTest {
     void aVoucherWithoutAReferenceIsNamedByItsTypeInHistory() {
         BookingDocument d = BookingDocument.builder().docType(com.voyra.crm.enums.BookingDocumentType.HOTEL_VOUCHER).referenceNumber(" ")
                 .paymentRef("UTR9").build();
-        assertThat(BookingService.voucherSummary(d)).isEqualTo("Hotel voucher, purchase 0, selling 0 UTR9");
+        assertThat(BookingService.voucherSummary(d)).isEqualTo("Hotel voucher, purchase 0.00, selling 0.00 UTR9");
+        d.setPaymentMode(com.voyra.crm.enums.PaymentMode.UPI);
+        assertThat(BookingService.voucherSummary(d)).endsWith(", paid by UPI UTR9");
+        d.setPaymentMode(null);
         java.util.Map<String, String> before = BookingService.voucherSnapshot(d);
+        d.setNotes(" ");
+        assertThat(BookingService.voucherChanges(d, before)).isEmpty();
         d.setNotes("late check-in");
         assertThat(BookingService.voucherChanges(d, before)).extracting(com.voyra.crm.dto.AuditChange::getField)
                 .containsExactly("Voucher Hotel voucher: notes");
@@ -1691,7 +1696,7 @@ class BookingServiceCoverageTest {
 
         assertThat(bookingService.removeVoucher("B1", "D1")).isEqualTo("files/v1.pdf");
         verify(auditService).recordUpdate(eq(com.voyra.crm.enums.AuditEntityType.BOOKING), eq("B1"), any(),
-                eq(List.of(com.voyra.crm.dto.AuditChange.builder().field("Voucher removed").oldValue("E ticket PNR1, purchase 400, selling 500").build())));
+                eq(List.of(com.voyra.crm.dto.AuditChange.builder().field("Voucher removed").oldValue("E ticket PNR1, purchase 400.00, selling 500.00").build())));
 
         verify(bookingRepository).findByIdForUpdate("B1");
         verify(bookingDocumentRepository).delete(v);

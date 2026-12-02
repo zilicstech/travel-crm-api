@@ -32,6 +32,8 @@ public class MarkupDefaultController {
     private final MarkupDefaultService markupDefaultService;
 
     @GetMapping
+    // read by the voucher form, which the accountant uses too (client 2026-12-02)
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
     @Operation(summary = "List the markup default for every service type")
     public ResponseEntity<List<MarkupDefaultResponse>> list() {
         return ResponseEntity.ok(markupDefaultService.list());

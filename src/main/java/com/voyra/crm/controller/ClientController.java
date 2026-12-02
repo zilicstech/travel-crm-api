@@ -93,6 +93,8 @@ public class ClientController {
     }
 
     @GetMapping("/{id}/credit")
+    // read by the voucher form, which the accountant uses too (client 2026-12-02)
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
     @Operation(summary = "The client's credit limit, what is in use and what is available")
     public ResponseEntity<ClientCreditResponse> getCredit(@PathVariable String id) {
         return ResponseEntity.ok(clientService.getCredit(id));

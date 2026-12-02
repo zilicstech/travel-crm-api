@@ -888,6 +888,18 @@ class BookingServiceTest {
     }
 
     @Test
+    void aBookingOnADraftInvoiceStaysVerified() {
+        Booking verified = pendingWithoutFare().toBuilder().bookingStatus(BookingStatus.CONFIRMED).bookingNumber(7L)
+                .verifiedAt(java.time.LocalDateTime.of(2026, 12, 1, 10, 0)).build();
+        when(bookingRepository.findById("B1")).thenReturn(Optional.of(verified));
+        when(invoiceRepository.findDraftsForBooking("B1")).thenReturn(List.of(com.voyra.crm.entity.Invoice.builder().id("D1").build()));
+        assertThatThrownBy(() -> bookingService.setVerified(List.of("B1"), false))
+                .hasMessage("BK00000007 is on a draft invoice - cancel the draft before undoing verified")
+                .extracting("code").isEqualTo("ON_DRAFT_INVOICE");
+        assertThat(verified.getVerifiedAt()).isNotNull();
+    }
+
+    @Test
     void onlyAConfirmedOrCompletedBookingCanBeVerifiedAndNothingIsVerifiedThen() {
         Booking confirmed = pendingWithoutFare().toBuilder().bookingStatus(BookingStatus.CONFIRMED).build();
         Booking pending = pendingWithoutFare().toBuilder().id("B2").bookingNumber(42L).build();
