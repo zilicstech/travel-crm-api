@@ -239,7 +239,7 @@ class BookingLifecycleServiceCoverageTest {
         BookingLifecycleResponse r = service.getLifecycle("B1");
 
         assertThat(r.getClientWalletInr()).isEqualByComparingTo("300");
-        assertThat(r.getAllowedActions()).doesNotContain("UPLOAD_VOUCHER", "CANCEL");
+        assertThat(r.getAllowedActions()).contains("UPLOAD_VOUCHER").doesNotContain("CANCEL");
         assertThat(r.getToCollectInr()).isEqualByComparingTo("9700");
     }
 

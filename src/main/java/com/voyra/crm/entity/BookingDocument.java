@@ -63,6 +63,15 @@ public class BookingDocument implements com.voyra.crm.models.ForeignPricedRecord
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 
+    /** How the supplier was paid for this voucher (record only, client 2026-12-02). */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "payment_mode", length = 20)
+    private com.voyra.crm.enums.PaymentMode paymentMode;
+
+    /** The UTR or other reference of that payment. */
+    @Column(name = "payment_ref", length = 60)
+    private String paymentRef;
+
     /** What this voucher adds to the booking: its cost, and the selling price worked out from the markup. */
     @Column(name = "net_cost", nullable = false, precision = 14, scale = 2)
     @Builder.Default

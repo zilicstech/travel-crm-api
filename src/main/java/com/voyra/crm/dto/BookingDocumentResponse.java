@@ -41,6 +41,12 @@ public class BookingDocumentResponse {
     @Schema(example = "Reissued after the airline's schedule change")
     private String notes;
 
+    @Schema(description = "How the supplier was paid for this voucher (record only)", example = "UPI")
+    private com.voyra.crm.enums.PaymentMode paymentMode;
+
+    @Schema(description = "The UTR or other reference of that payment", example = "412345678901")
+    private String paymentRef;
+
     @Schema(example = "2026-08-13T09:15:22")
     private LocalDateTime createdAt;
 

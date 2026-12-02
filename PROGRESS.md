@@ -781,6 +781,21 @@ invoice disabled with the unverified booking named, the stepper's Mark verified 
 Tests: `InvoiceDocumentServiceTest`, `BookingLifecycleServiceTest`, `BookingInvoiceIssuerTest`, `LifecycleTracker.test.tsx`,
 `BookingManage.test.tsx`, `BookingsList.test.tsx`; e2e `combined-invoice.spec.ts` verifies through the list, `apiVerify` elsewhere.
 
+## Accounts bookings round 2026-12-02
+
+Client WhatsApp notes, owner rulings 2026-12-02 (plan `docs/superpowers/specs/2026-12-02-accounts-bookings-round-design.md`).
+Tenant `V13__voucher_payment.sql` adds `booking_document.payment_mode` / `payment_ref`: how the supplier was paid for a voucher
+(bank transfer, card, UPI, cash) and its UTR, record only and optional (`BookingDocumentService.applyPayment`). The accountant may
+edit a booking, its issue details, cost components and vouchers (controllers opened to ACCOUNTANT; lifecycle UPLOAD_VOUCHER for
+every role); cancelling, deleting and status stay owner and agent. Voucher add / edit / removal now lands on the booking's
+History (`BookingService.auditVoucher` / `voucherChanges` / `voucherSummary`), which the accountant may read (`AuditLogController`
+lets ACCOUNTANT read BOOKING only). The list filter takes `verified=TO_VERIFY` (not verified, confirmed or completed). Frontend:
+Accounts › Bookings in the client's column order with Bank / Card, To verify / Verified / All tabs with counts, the table header
+pinned while scrolling; the voucher form and card carry the payment fields; the accountant's Manage page has Edit details and
+History. Tests: `BookingDocumentServiceTest`, `BookingServiceCoverageTest`, `BookingSpecificationsTest`, `BookingControllersWebTest`,
+`AgencyControllersWebTest`, `BookingLifecycleServiceTest`, `BookingsList.test.tsx`, `BookingDocuments.test.tsx`,
+`BookingManage.test.tsx`, `RecordHistoryModal.test.tsx`.
+
 ## Live counts 2026-11-27
 
 The sidebar counts used to be re-read every minute and on every focus, each time behind the blocking loader. Now the

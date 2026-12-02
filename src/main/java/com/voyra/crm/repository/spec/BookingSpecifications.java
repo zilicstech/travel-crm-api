@@ -150,9 +150,13 @@ public final class BookingSpecifications {
             // verified: marked by Accounts, or invoiced (any amount)
             if ("YES".equalsIgnoreCase(f.verified())) {
                 and.add(cb.or(cb.isNotNull(root.get("verifiedAt")), cb.greaterThan(root.get("invoicedTotalInr"), java.math.BigDecimal.ZERO)));
-            } else if ("NO".equalsIgnoreCase(f.verified())) {
+            } else if ("NO".equalsIgnoreCase(f.verified()) || "TO_VERIFY".equalsIgnoreCase(f.verified())) {
                 and.add(cb.and(cb.isNull(root.get("verifiedAt")),
                         cb.or(cb.isNull(root.get("invoicedTotalInr")), cb.equal(root.get("invoicedTotalInr"), java.math.BigDecimal.ZERO))));
+                // TO_VERIFY: what Accounts can verify now (client 2026-12-02), so pending and cancelled ones are left out
+                if ("TO_VERIFY".equalsIgnoreCase(f.verified())) {
+                    and.add(root.get("bookingStatus").in(com.voyra.crm.enums.BookingStatus.CONFIRMED, com.voyra.crm.enums.BookingStatus.COMPLETED));
+                }
             }
             if (f.purchaseCurrency() != null && !f.purchaseCurrency().isBlank()) {
                 String code = f.purchaseCurrency().trim().toUpperCase();

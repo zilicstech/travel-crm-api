@@ -128,7 +128,7 @@ public class BookingController {
             @RequestParam(value = "assignedBy", required = false) String assignedBy,
             @Parameter(description = "HAS or NONE: with or without an accountant remark - paged list only")
             @RequestParam(value = "remark", required = false) String remark,
-            @Parameter(description = "YES or NO: verified by Accounts (marked, or invoiced) or not - paged list only")
+            @Parameter(description = "YES or NO: verified by Accounts (marked, or invoiced) or not; TO_VERIFY: not verified, confirmed or completed - paged list only")
             @RequestParam(value = "verified", required = false) String verified,
             @RequestParam(value = "page", required = false) Integer page,
             @RequestParam(value = "size", required = false) Integer size) {
@@ -158,8 +158,9 @@ public class BookingController {
     }
 
     @PatchMapping("/{id}/issue-details")
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
     @Operation(summary = "Record who assigned, issued and actioned an issued booking, and its currencies",
-            description = "Owner, or an agent who can open the booking; CONFIRMED or COMPLETED only (409 NOT_ISSUED). "
+            description = "Owner, accountant, or an agent who can open the booking; CONFIRMED or COMPLETED only (409 NOT_ISSUED). "
                     + "Record-only, so a Voyra booking takes it too. The whole set is replaced.")
     public ResponseEntity<BookingResponse> updateIssueDetails(@PathVariable String id,
                                                               @Valid @RequestBody com.voyra.crm.dto.BookingIssueDetailsRequest request) {
@@ -174,7 +175,8 @@ public class BookingController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update booking details")
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
+    @Operation(summary = "Update booking details", description = "Owner, agent or accountant (client 2026-12-02: Accounts edit bookings too).")
     public ResponseEntity<BookingResponse> updateBooking(@PathVariable String id,
                                                           @Valid @RequestBody BookingUpdateRequest request) {
         return ResponseEntity.ok(bookingService.updateBooking(id, request));
@@ -273,6 +275,7 @@ public class BookingController {
     }
 
     @PutMapping("/{id}/cost-components")
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
     @Operation(summary = "Replace a booking's per-supplier cost components",
             description = "Replaces the whole set. Recomputes booking.netCost as the sum of the components when the list is non-empty.")
     public ResponseEntity<List<BookingCostComponentResponse>> replaceCostComponents(@PathVariable String id,

@@ -77,8 +77,11 @@ public class BookingDocumentService {
                 && booking.getSellingPrice().compareTo(priceBefore) < 0) {
             throw new IllegalStateException("This voucher's price is already invoiced - it can't go below that");
         }
+        applyPayment(document, request);
         bookingDocumentRepository.save(document);
         bookingService.syncReference(booking, null);
+        bookingService.auditVoucher(booking, List.of(com.voyra.crm.dto.AuditChange.builder().field("Voucher added")
+                .newValue(BookingService.voucherSummary(document)).build()));
 
         if (booking.getLeadId() != null) {
             leadTimelineService.record(booking.getLeadId(), booking.getServiceId(),
@@ -97,6 +100,7 @@ public class BookingDocumentService {
                 .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
         BookingService.checkVoucherWrite(booking, document.getDocType(), request.getDocType());
         bookingService.assertNotInvoiced(document);
+        java.util.Map<String, String> before = BookingService.voucherSnapshot(document);
         String oldReference = document.getReferenceNumber();
         document.setDocType(request.getDocType());
         document.setDetails(com.voyra.crm.util.VoucherDetails.clean(booking.getType(), request.getDetails()));
@@ -143,8 +147,10 @@ public class BookingDocumentService {
         }
         document.setCharges(priced.getCharges());
         copyCommission(priced, document);
+        applyPayment(document, request);
         bookingDocumentRepository.save(document);
         bookingService.syncReference(booking, oldReference);
+        bookingService.auditVoucher(booking, BookingService.voucherChanges(document, before));
         log.info("Booking document edited: bookingId={}, documentId={}, moneyChanged={}", bookingId, documentId, moneyChanged);
         return toResponse(document);
     }
@@ -237,6 +243,20 @@ public class BookingDocumentService {
 
     private String currentUserId() {
         return SecurityContextUtil.getCurrentUserOrThrow().userId();
+    }
+
+    /** How the supplier was paid (record only): bank transfer, card, UPI or cash, and its UTR; both optional. */
+    static final java.util.Set<com.voyra.crm.enums.PaymentMode> VOUCHER_PAYMENT_MODES = java.util.EnumSet.of(
+            com.voyra.crm.enums.PaymentMode.BANK_TRANSFER, com.voyra.crm.enums.PaymentMode.CARD,
+            com.voyra.crm.enums.PaymentMode.UPI, com.voyra.crm.enums.PaymentMode.CASH);
+
+    private static void applyPayment(BookingDocument document, BookingDocumentCreateRequest request) {
+        if (request.getPaymentMode() != null && !VOUCHER_PAYMENT_MODES.contains(request.getPaymentMode())) {
+            throw new com.voyra.crm.exception.FieldValidationException("paymentMode", "Pick bank transfer, card, UPI or cash");
+        }
+        document.setPaymentMode(request.getPaymentMode());
+        String ref = request.getPaymentRef() == null ? null : request.getPaymentRef().trim();
+        document.setPaymentRef(ref == null || ref.isEmpty() ? null : ref);
     }
 
     private BookingDocumentResponse toResponse(BookingDocument d) {

@@ -129,6 +129,13 @@ class BookingSpecificationsTest {
     }
 
     @Test
+    void toVerifyIsNotVerifiedAndConfirmedOrCompleted() {
+        BookingListFilter f = new BookingListFilter(null, null, null, null, null, null, null, null, null, null, "to_verify");
+        assertThat(build(BookingSpecifications.matches(f, "INR"))).contains(
+                "and(isNull(root.verifiedAt), or(isNull(root.invoicedTotalInr), equal(root.invoicedTotalInr, 0)))", "bookingStatus");
+    }
+
+    @Test
     void noRemarkAndBaseCurrencyMeanNothingBoughtAbroad() {
         BookingListFilter f = new BookingListFilter(null, null, null, null, null, null, "inr", null, null, "NONE", "no");
         assertThat(build(BookingSpecifications.matches(f, "INR"))).isEqualTo("and("

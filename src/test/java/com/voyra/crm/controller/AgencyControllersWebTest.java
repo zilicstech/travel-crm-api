@@ -134,6 +134,10 @@ class AgencyControllersWebTest {
         mvc.perform(get("/api/audit-log").param("entityType", AuditEntityType.values()[0].name()).param("actorId", "U1")
                 .param("from", "2026-04-01").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
         mvc.perform(get("/api/audit-log/" + AuditEntityType.values()[0] + "/E1").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
+        // the accountant reads a booking's history (client 2026-12-02), nothing else's; agents read none
+        mvc.perform(get("/api/audit-log/BOOKING/B1").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(get("/api/audit-log/CLIENT/C1").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/audit-log/BOOKING/B1").with(as(UserType.AGENT))).andExpect(status().isForbidden());
 
         verify(dashboardService).getAgentSummary();
         verify(dashboardService).getOwnerSummary();
@@ -207,7 +211,7 @@ class AgencyControllersWebTest {
 
     @Test
     void aPagedFlightSearchIsHandedToTheService() throws Exception {
-        mvc.perform(json(post("/api/flights/search/paged"), "{\"query\":{\"origin\":\"DEL\",\"destination\":\"BOM\",\"departDate\":\"2026-12-01\",\"adults\":1},"
+        mvc.perform(json(post("/api/flights/search/paged"), "{\"query\":{\"origin\":\"DEL\",\"destination\":\"BOM\",\"departDate\":\"2030-12-01\",\"adults\":1},"
                 + "\"page\":1,\"pageSize\":20,\"sort\":\"" + FlightSortOrder.values()[0] + "\"}").with(as(UserType.AGENT))).andExpect(status().isOk());
         verify(flightSearchService).searchPage(any());
     }

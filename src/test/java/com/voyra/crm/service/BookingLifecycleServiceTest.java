@@ -312,10 +312,11 @@ class BookingLifecycleServiceTest {
     }
 
     @Test
-    void accountantGetsMoneyActionsButCannotConfirmOrCancel() {
+    void accountantGetsMoneyActionsAndVouchersButCannotCancel() {
         BookingLifecycleResponse r = BookingLifecycleService.build(facts(booking(BookingStatus.PENDING), 0, List.of(), List.of(), "0"), Viewer.ACCOUNTANT);
 
-        assertThat(r.getAllowedActions()).containsExactlyInAnyOrder("RECORD_PAYMENT");
+        // Accounts add and edit vouchers too (client 2026-12-02)
+        assertThat(r.getAllowedActions()).containsExactlyInAnyOrder("RECORD_PAYMENT", "UPLOAD_VOUCHER");
     }
 
     // ---- actions -----------------------------------------------------------------------

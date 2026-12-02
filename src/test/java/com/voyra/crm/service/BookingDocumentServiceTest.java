@@ -79,6 +79,46 @@ class BookingDocumentServiceTest {
     }
 
     @Test
+    void aVoucherKeepsHowTheSupplierWasPaidAndItsHistoryNamesWhatChanged() {
+        stub();
+        BookingDocumentCreateRequest r = edit("4000", "10");
+        r.setPaymentMode(com.voyra.crm.enums.PaymentMode.UPI);
+        r.setPaymentRef("  4521  ");
+
+        service.updateDocument("B1", "D1", r);
+
+        assertThat(voucher.getPaymentMode()).isEqualTo(com.voyra.crm.enums.PaymentMode.UPI);
+        assertThat(voucher.getPaymentRef()).isEqualTo("4521");
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<java.util.List<com.voyra.crm.dto.AuditChange>> changes = org.mockito.ArgumentCaptor.forClass(java.util.List.class);
+        verify(bookingService).auditVoucher(org.mockito.ArgumentMatchers.eq(booking), changes.capture());
+        assertThat(changes.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField)
+                .containsExactly("Voucher PNR2: reference", "Voucher PNR2: paid to supplier by", "Voucher PNR2: UTR / reference");
+
+        // a blank reference is none; only bank transfer, card, UPI or cash
+        r.setPaymentRef("   ");
+        service.updateDocument("B1", "D1", r);
+        assertThat(voucher.getPaymentRef()).isNull();
+        r.setPaymentRef(null);
+        service.updateDocument("B1", "D1", r);
+        assertThat(voucher.getPaymentRef()).isNull();
+        r.setPaymentMode(com.voyra.crm.enums.PaymentMode.CHEQUE);
+        assertThatThrownBy(() -> service.updateDocument("B1", "D1", r)).hasMessage("Pick bank transfer, card, UPI or cash");
+    }
+
+    @Test
+    void anAddedVoucherIsRecordedInItsBookingsHistory() {
+        signIn();
+        when(bookingService.lockForVoucher("B1")).thenReturn(booking);
+        BookingDocumentCreateRequest r = edit("0", "0");
+        r.setPaymentMode(com.voyra.crm.enums.PaymentMode.BANK_TRANSFER);
+        service.addDocument("B1", r);
+        verify(bookingService).auditVoucher(org.mockito.ArgumentMatchers.eq(booking), org.mockito.ArgumentMatchers.argThat(c ->
+                c.size() == 1 && c.get(0).getField().equals("Voucher added")
+                        && c.get(0).getNewValue().startsWith("E ticket PNR2, purchase 0") && c.get(0).getNewValue().endsWith(", paid by Bank transfer")));
+    }
+
+    @Test
     void editingTheCostTakesTheOldMoneyBackAndBooksTheNew() {
         stub();
         when(bookingService.invoicedPrice("B1")).thenReturn(BigDecimal.ZERO);

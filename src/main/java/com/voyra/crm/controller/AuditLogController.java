@@ -48,7 +48,10 @@ public class AuditLogController {
     }
 
     @GetMapping("/{entityType}/{entityId}")
-    @Operation(summary = "One record's history", description = "Capped at 200 most recent entries.")
+    // A booking's history is the accountant's too (client 2026-12-02: who edited it and when); the rest stays the owner's.
+    @PreAuthorize("hasRole('AGENCY_OWNER') or (hasRole('ACCOUNTANT') and #entityType == T(com.voyra.crm.enums.AuditEntityType).BOOKING)")
+    @Operation(summary = "One record's history", description = "Capped at 200 most recent entries. The owner reads any record; "
+            + "the accountant reads a booking's.")
     public ResponseEntity<List<AuditLogResponse>> listForRecord(@PathVariable AuditEntityType entityType,
                                                                  @PathVariable String entityId) {
         return ResponseEntity.ok(auditService.listForRecord(entityType, entityId));

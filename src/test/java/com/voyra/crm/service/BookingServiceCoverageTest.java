@@ -1665,15 +1665,33 @@ class BookingServiceCoverageTest {
     // ---------------------------------------------------------------- remaining branches
 
     @Test
+    void aVoucherWithoutAReferenceIsNamedByItsTypeInHistory() {
+        BookingDocument d = BookingDocument.builder().docType(com.voyra.crm.enums.BookingDocumentType.HOTEL_VOUCHER).referenceNumber(" ")
+                .paymentRef("UTR9").build();
+        assertThat(BookingService.voucherSummary(d)).isEqualTo("Hotel voucher, purchase 0, selling 0 UTR9");
+        java.util.Map<String, String> before = BookingService.voucherSnapshot(d);
+        d.setNotes("late check-in");
+        assertThat(BookingService.voucherChanges(d, before)).extracting(com.voyra.crm.dto.AuditChange::getField)
+                .containsExactly("Voucher Hotel voucher: notes");
+        d.setReferenceNumber(null);
+        assertThat(BookingService.voucherSummary(d)).startsWith("Hotel voucher, ");
+        assertThat(BookingService.voucherChanges(d, BookingService.voucherSnapshot(d))).isEmpty();
+        bookingService.auditVoucher(booking().build(), List.of());
+        verify(auditService, never()).recordUpdate(any(), any(), any(), any());
+    }
+
+    @Test
     void removingAVoucherTakesItsAmountsOffAndReturnsItsFile() {
         Booking b = booking().bookingStatus(BookingStatus.CONFIRMED).pnr("PNR1").netCost(new BigDecimal("400"))
                 .sellingPrice(new BigDecimal("500")).build();
         found(b);
-        BookingDocument v = voucher().referenceNumber("PNR1").fileKey("files/v1.pdf").netCost(new BigDecimal("400"))
+        BookingDocument v = voucher().docType(com.voyra.crm.enums.BookingDocumentType.E_TICKET).referenceNumber("PNR1").fileKey("files/v1.pdf").netCost(new BigDecimal("400"))
                 .sellingPrice(new BigDecimal("500")).build();
         when(bookingDocumentRepository.findByIdAndBookingId("D1", "B1")).thenReturn(Optional.of(v));
 
         assertThat(bookingService.removeVoucher("B1", "D1")).isEqualTo("files/v1.pdf");
+        verify(auditService).recordUpdate(eq(com.voyra.crm.enums.AuditEntityType.BOOKING), eq("B1"), any(),
+                eq(List.of(com.voyra.crm.dto.AuditChange.builder().field("Voucher removed").oldValue("E ticket PNR1, purchase 400, selling 500").build())));
 
         verify(bookingRepository).findByIdForUpdate("B1");
         verify(bookingDocumentRepository).delete(v);

@@ -1032,6 +1032,55 @@ public class BookingService {
         return bookingNumber == null ? null : String.format("BK%08d", bookingNumber);
     }
 
+    /** A voucher's fields its booking's History follows, and how History names them (client 2026-12-02). */
+    static final Map<String, String> VOUCHER_AUDITED = new java.util.LinkedHashMap<>();
+    static {
+        VOUCHER_AUDITED.put("docType", "type");
+        VOUCHER_AUDITED.put("referenceNumber", "reference");
+        VOUCHER_AUDITED.put("issuedDate", "issued date");
+        VOUCHER_AUDITED.put("vendorId", "supplier");
+        VOUCHER_AUDITED.put("netCost", "purchase price");
+        VOUCHER_AUDITED.put("sellingPrice", "selling price");
+        VOUCHER_AUDITED.put("markupMode", "markup type");
+        VOUCHER_AUDITED.put("markupValue", "markup");
+        VOUCHER_AUDITED.put("purchaseCurrency", "purchase currency");
+        VOUCHER_AUDITED.put("purchasePrice", "purchase price in its currency");
+        VOUCHER_AUDITED.put("paymentMode", "paid to supplier by");
+        VOUCHER_AUDITED.put("paymentRef", "UTR / reference");
+        VOUCHER_AUDITED.put("notes", "notes");
+    }
+
+    static Map<String, String> voucherSnapshot(BookingDocument d) {
+        return AuditSnapshot.of(d, VOUCHER_AUDITED.keySet().toArray(String[]::new));
+    }
+
+    /** What a voucher's edit changed, each named "Voucher ABC123: purchase price" so History reads it as is. */
+    static List<AuditChange> voucherChanges(BookingDocument d, Map<String, String> before) {
+        String name = "Voucher " + (d.getReferenceNumber() == null || d.getReferenceNumber().isBlank() ? words(d.getDocType().name()) : d.getReferenceNumber().trim());
+        return AuditSnapshot.diff(before, voucherSnapshot(d)).stream()
+                .map(c -> AuditChange.builder().field(name + ": " + VOUCHER_AUDITED.get(c.getField())).oldValue(c.getOldValue()).newValue(c.getNewValue()).build())
+                .toList();
+    }
+
+    /** One line naming a voucher and its money, for its add and removal in History. */
+    static String voucherSummary(BookingDocument d) {
+        return words(d.getDocType().name())
+                + (d.getReferenceNumber() == null || d.getReferenceNumber().isBlank() ? "" : " " + d.getReferenceNumber().trim())
+                + ", purchase " + Objects.toString(d.getNetCost(), "0") + ", selling " + Objects.toString(d.getSellingPrice(), "0")
+                + (d.getPaymentMode() == null ? "" : ", paid by " + words(d.getPaymentMode().name()))
+                + (d.getPaymentRef() == null ? "" : " " + d.getPaymentRef());
+    }
+
+    private static String words(String constant) {
+        String w = constant.replace('_', ' ').toLowerCase();
+        return Character.toUpperCase(w.charAt(0)) + w.substring(1);
+    }
+
+    /** Records a voucher's add, edit or removal on its booking's History; nothing when nothing changed. */
+    void auditVoucher(Booking booking, List<AuditChange> changes) {
+        if (!changes.isEmpty()) auditService.recordUpdate(AuditEntityType.BOOKING, booking.getId(), labelFor(booking), changes);
+    }
+
     private String labelFor(Booking b) {
         String ref = bookingRef(b.getBookingNumber());
         return (ref != null ? ref + " · " : "") + b.getClientName() + " / " + b.getDestination();
@@ -1231,6 +1280,7 @@ public class BookingService {
         checkVoucherWrite(booking, document.getDocType());
         assertNotInvoiced(document);
         reverseVoucher(booking, document);
+        auditVoucher(booking, List.of(AuditChange.builder().field("Voucher removed").oldValue(voucherSummary(document)).build()));
         bookingDocumentRepository.delete(document);
         syncReference(booking, document.getReferenceNumber());
         return document.getFileKey();
@@ -1895,7 +1945,7 @@ public class BookingService {
                 .id(d.getId()).bookingId(d.getBookingId()).docType(d.getDocType())
                 .referenceNumber(d.getReferenceNumber()).issuedDate(d.getIssuedDate())
                 .hasFile(d.getFileKey() != null).fileName(d.getFileName())
-                .notes(d.getNotes()).createdAt(d.getCreatedAt())
+                .notes(d.getNotes()).paymentMode(d.getPaymentMode()).paymentRef(d.getPaymentRef()).createdAt(d.getCreatedAt())
                 .netCost(d.getNetCost()).sellingPrice(d.getSellingPrice())
                 .markupMode(d.getMarkupMode()).markupValue(d.getMarkupValue()).vendorId(d.getVendorId()).supplierInvoiceId(d.getSupplierInvoiceId())
                 .purchaseCurrency(d.getPurchaseCurrency()).purchasePrice(d.getPurchasePrice()).purchaseRate(d.getPurchaseRate())

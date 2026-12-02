@@ -81,15 +81,22 @@ class BookingControllersWebTest {
         mvc.perform(json(put(B + "/B1/cost-components"), "[{\"serviceType\":\"" + ServiceType.values()[0] + "\",\"netCost\":100}]")
                 .with(as(UserType.AGENT))).andExpect(status().isOk());
         mvc.perform(delete(B + "/B1").with(as(UserType.AGENCY_OWNER))).andExpect(status().isNoContent());
+        // Accounts edit a booking and its cost split too, but neither delete nor change its status (client 2026-12-02)
+        mvc.perform(json(put(B + "/B1"), "{\"pnr\":\"ABC124\"}").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(json(put(B + "/B1/cost-components"), "[{\"serviceType\":\"" + ServiceType.values()[0] + "\",\"netCost\":100}]")
+                .with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(delete(B + "/B1").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
+        mvc.perform(json(patch(B + "/B1/status"), "{\"bookingStatus\":\"" + BookingStatus.values()[0] + "\"}").with(as(UserType.ACCOUNTANT)))
+                .andExpect(status().isForbidden());
 
         verify(bookingService).createBooking(any());
-        verify(bookingService).updateBooking(eq("B1"), any());
+        verify(bookingService, org.mockito.Mockito.times(2)).updateBooking(eq("B1"), any());
         verify(bookingService).updateStatus(eq("B1"), any());
         verify(bookingService).updatePaymentStatus(eq("B1"), any());
         verify(bookingService).updateDeadlines(eq("B1"), any());
         verify(feedbackLinkService).generateLink("B1");
         verify(bookingService).listCostComponents("B1");
-        verify(bookingService).replaceCostComponents(eq("B1"), anyList());
+        verify(bookingService, org.mockito.Mockito.times(2)).replaceCostComponents(eq("B1"), anyList());
         verify(bookingService).deleteBooking("B1");
     }
 
@@ -157,12 +164,16 @@ class BookingControllersWebTest {
         mvc.perform(json(put(base + "/D1/charges"), "{}").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
         mvc.perform(delete(base + "/D1").with(as(UserType.AGENT))).andExpect(status().isNoContent());
         mvc.perform(multipart(base + "/D1/file").file(FILE).with(as(UserType.AGENT))).andExpect(status().isOk());
+        // Accounts add, edit and remove vouchers too (client 2026-12-02)
+        mvc.perform(json(post(base), body).with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(json(put(base + "/D1"), body).with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(delete(base + "/D1").with(as(UserType.ACCOUNTANT))).andExpect(status().isNoContent());
 
-        verify(documentService).addDocument(eq("B1"), any());
+        verify(documentService, org.mockito.Mockito.times(2)).addDocument(eq("B1"), any());
         verify(documentService).listForBooking("B1");
-        verify(documentService).updateDocument(eq("B1"), eq("D1"), any());
+        verify(documentService, org.mockito.Mockito.times(2)).updateDocument(eq("B1"), eq("D1"), any());
         verify(documentService).setCharges(eq("B1"), eq("D1"), any());
-        verify(documentService).deleteDocument("B1", "D1");
+        verify(documentService, org.mockito.Mockito.times(2)).deleteDocument("B1", "D1");
         verify(documentService).attachFile(eq("B1"), eq("D1"), any());
     }
 

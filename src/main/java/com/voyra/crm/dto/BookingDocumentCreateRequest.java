@@ -27,6 +27,14 @@ public class BookingDocumentCreateRequest implements com.voyra.crm.models.Foreig
     @Schema(example = "Reissued after the airline's schedule change")
     private String notes;
 
+    @Schema(description = "How the supplier was paid for this voucher (record only): BANK_TRANSFER, CARD, UPI or CASH; optional",
+            example = "UPI")
+    private com.voyra.crm.enums.PaymentMode paymentMode;
+
+    @jakarta.validation.constraints.Size(max = 60, message = "UTR / reference must be 60 characters or fewer")
+    @Schema(description = "The UTR or other reference of that payment; optional", example = "412345678901")
+    private String paymentRef;
+
     @jakarta.validation.constraints.DecimalMin(value = "0.0", message = "Net cost cannot be negative")
     @Schema(description = "What the supplier charges for this voucher - added to the booking's net cost", example = "4000.00")
     private java.math.BigDecimal netCost;

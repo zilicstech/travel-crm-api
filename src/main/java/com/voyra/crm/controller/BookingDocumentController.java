@@ -33,7 +33,8 @@ import java.util.List;
 @RequestMapping("/api/bookings/{bookingId}/documents")
 @RequiredArgsConstructor
 @Tag(name = "Booking Documents", description = "Voucher documents attached to a booking")
-@PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT')")
+// Accounts add and edit vouchers too (client 2026-12-02); the fare breakdown stays owner and accountant.
+@PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
 public class BookingDocumentController {
 
     private final BookingDocumentService bookingDocumentService;
