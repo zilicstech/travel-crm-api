@@ -1671,6 +1671,9 @@ class BookingServiceCoverageTest {
         assertThat(BookingService.voucherSummary(d)).isEqualTo("Hotel voucher, purchase 0.00, selling 0.00 UTR9");
         d.setPaymentMode(com.voyra.crm.enums.PaymentMode.UPI);
         assertThat(BookingService.voucherSummary(d)).endsWith(", paid by UPI UTR9");
+        d.setPaymentBank("HDFC Bank");
+        assertThat(BookingService.voucherSummary(d)).endsWith(", paid by UPI HDFC Bank UTR9");
+        d.setPaymentBank(null);
         d.setPaymentMode(null);
         java.util.Map<String, String> before = BookingService.voucherSnapshot(d);
         d.setNotes(" ");

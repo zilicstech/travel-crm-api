@@ -47,6 +47,9 @@ public class BookingDocumentResponse {
     @Schema(description = "The UTR or other reference of that payment", example = "412345678901")
     private String paymentRef;
 
+    @Schema(description = "The bank the supplier was paid from", example = "HDFC Bank")
+    private String paymentBank;
+
     @Schema(example = "2026-08-13T09:15:22")
     private LocalDateTime createdAt;
 

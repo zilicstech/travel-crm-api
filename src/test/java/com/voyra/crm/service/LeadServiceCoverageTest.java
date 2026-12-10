@@ -476,9 +476,11 @@ class LeadServiceCoverageTest {
         lead.setSpecialNotes("old");
         LeadDetailUpdateRequest r = new LeadDetailUpdateRequest();
         r.setDestination("Kerala");
+        r.setInternationalTrip(true);
 
         leadService.updateDetails("L1", r);
         assertThat(lead.getDestination()).isEqualTo("Kerala");
+        assertThat(lead.getInternationalTrip()).isTrue();
         assertThat(lead.getBudget()).isEqualTo("1L");
         assertThat(lead.getSpecialNotes()).isEqualTo("old");
 
@@ -487,6 +489,7 @@ class LeadServiceCoverageTest {
         r2.setSpecialNotes("new");
         leadService.updateDetails("L1", r2);
         assertThat(lead.getDestination()).isEqualTo("Kerala");
+        assertThat(lead.getInternationalTrip()).isTrue();
         assertThat(lead.getBudget()).isEqualTo("2L");
         assertThat(lead.getSpecialNotes()).isEqualTo("new");
         assertThat(lead.getUpdatedBy()).isEqualTo("O1");

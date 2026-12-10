@@ -124,6 +124,7 @@ public class PassengerCancellationService {
         r.setNotes(d.getNotes());
         r.setPaymentMode(d.getPaymentMode());
         r.setPaymentRef(d.getPaymentRef());
+        r.setPaymentBank(d.getPaymentBank());
         r.setVendorId(d.getVendorId());
         r.setDetails(d.getDetails());
         r.setLegs(d.getLegs());

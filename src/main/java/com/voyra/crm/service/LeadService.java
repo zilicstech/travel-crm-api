@@ -76,7 +76,7 @@ public class LeadService {
 
     static final Set<LeadStatus> TERMINAL_STATUSES = Set.of(LeadStatus.BOOKED, LeadStatus.LOST);
     private static final String[] AUDITED = {
-            "status", "lostReason", "destination", "budget", "specialNotes", "escalated", "escalationReason"
+            "status", "lostReason", "destination", "internationalTrip", "budget", "specialNotes", "escalated", "escalationReason"
     };
 
     /** Travellers who are still expected to fly. DROPPED rows stay for history but stop counting. */
@@ -127,6 +127,7 @@ public class LeadService {
                 .clientName(client.getName())
                 .clientType(client.getType())
                 .destination(request.getDestination())
+                .internationalTrip(request.getInternationalTrip())
                 .travelDateFrom(request.getTravelDateFrom())
                 .travelDateTo(request.getTravelDateTo())
                 .adults(adults)
@@ -277,6 +278,9 @@ public class LeadService {
         Map<String, String> before = AuditSnapshot.of(lead, AUDITED);
         if (request.getDestination() != null) {
             lead.setDestination(request.getDestination());
+        }
+        if (request.getInternationalTrip() != null) {
+            lead.setInternationalTrip(request.getInternationalTrip());
         }
         if (request.getBudget() != null) {
             lead.setBudget(request.getBudget());
@@ -918,7 +922,7 @@ public class LeadService {
                 .contactEmail(primary != null ? primary.getEmail() : null)
                 .contactCountryCode(primary != null ? primary.getCountryCode() : null)
                 .contactPhone(primary != null ? primary.getPhone() : null)
-                .destination(lead.getDestination())
+                .destination(lead.getDestination()).internationalTrip(lead.getInternationalTrip())
                 .travelDateFrom(lead.getTravelDateFrom()).travelDateTo(lead.getTravelDateTo())
                 .categories(lead.getCategories()).budget(lead.getBudget()).status(lead.getStatus())
                 .source(lead.getSource()).priority(lead.getPriority()).createdBy(lead.getCreatedBy())

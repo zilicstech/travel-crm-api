@@ -72,6 +72,10 @@ public class BookingDocument implements com.voyra.crm.models.ForeignPricedRecord
     @Column(name = "payment_ref", length = 60)
     private String paymentRef;
 
+    /** The bank the supplier was paid from (client 2026-12-10). */
+    @Column(name = "payment_bank", length = 100)
+    private String paymentBank;
+
     /** What this voucher adds to the booking: its cost, and the selling price worked out from the markup. */
     @Column(name = "net_cost", nullable = false, precision = 14, scale = 2)
     @Builder.Default

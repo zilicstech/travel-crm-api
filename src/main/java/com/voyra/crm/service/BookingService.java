@@ -1046,6 +1046,7 @@ public class BookingService {
         VOUCHER_AUDITED.put("purchaseCurrency", "purchase currency");
         VOUCHER_AUDITED.put("purchasePrice", "purchase price in its currency");
         VOUCHER_AUDITED.put("paymentMode", "paid to supplier by");
+        VOUCHER_AUDITED.put("paymentBank", "bank");
         VOUCHER_AUDITED.put("paymentRef", "UTR / reference");
         VOUCHER_AUDITED.put("notes", "notes");
     }
@@ -1071,6 +1072,7 @@ public class BookingService {
                 + (d.getReferenceNumber() == null || d.getReferenceNumber().isBlank() ? "" : " " + d.getReferenceNumber().trim())
                 + ", purchase " + amount(d.getNetCost()) + ", selling " + amount(d.getSellingPrice())
                 + (d.getPaymentMode() == null ? "" : ", paid by " + (d.getPaymentMode() == com.voyra.crm.enums.PaymentMode.UPI ? "UPI" : words(d.getPaymentMode().name())))
+                + (d.getPaymentBank() == null ? "" : " " + d.getPaymentBank())
                 + (d.getPaymentRef() == null ? "" : " " + d.getPaymentRef());
     }
 
@@ -1959,7 +1961,7 @@ public class BookingService {
                 .id(d.getId()).bookingId(d.getBookingId()).docType(d.getDocType())
                 .referenceNumber(d.getReferenceNumber()).issuedDate(d.getIssuedDate())
                 .hasFile(d.getFileKey() != null).fileName(d.getFileName())
-                .notes(d.getNotes()).paymentMode(d.getPaymentMode()).paymentRef(d.getPaymentRef()).createdAt(d.getCreatedAt())
+                .notes(d.getNotes()).paymentMode(d.getPaymentMode()).paymentRef(d.getPaymentRef()).paymentBank(d.getPaymentBank()).createdAt(d.getCreatedAt())
                 .netCost(d.getNetCost()).sellingPrice(d.getSellingPrice())
                 .markupMode(d.getMarkupMode()).markupValue(d.getMarkupValue()).vendorId(d.getVendorId()).supplierInvoiceId(d.getSupplierInvoiceId())
                 .purchaseCurrency(d.getPurchaseCurrency()).purchasePrice(d.getPurchasePrice()).purchaseRate(d.getPurchaseRate())

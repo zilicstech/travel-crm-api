@@ -65,6 +65,10 @@ public class Lead {
     @Column(name = "destination", nullable = false, length = 150)
     private String destination;
 
+    /** Domestic (false) or international (true), asked when the lead is added; null on leads from before 2026-12-10. */
+    @Column(name = "international_trip")
+    private Boolean internationalTrip;
+
     @Column(name = "travel_date_from")
     private LocalDate travelDateFrom;
 

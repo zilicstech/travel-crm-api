@@ -27,6 +27,9 @@ public class LeadCreateRequest {
     @Schema(example = "Dubai, UAE")
     private String destination;
 
+    @Schema(description = "Domestic (false) or international (true), asked up front (client 2026-12-10); null on older leads", example = "true")
+    private Boolean internationalTrip;
+
     @Schema(example = "2026-09-15")
     private LocalDate travelDateFrom;
 

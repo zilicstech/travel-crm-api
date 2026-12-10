@@ -255,8 +255,13 @@ public class BookingDocumentService {
             throw new com.voyra.crm.exception.FieldValidationException("paymentMode", "Pick bank transfer, card, UPI or cash");
         }
         document.setPaymentMode(request.getPaymentMode());
-        String ref = request.getPaymentRef() == null ? null : request.getPaymentRef().trim();
-        document.setPaymentRef(ref == null || ref.isEmpty() ? null : ref);
+        document.setPaymentRef(trimmed(request.getPaymentRef()));
+        document.setPaymentBank(trimmed(request.getPaymentBank()));
+    }
+
+    private static String trimmed(String value) {
+        String v = value == null ? null : value.trim();
+        return v == null || v.isEmpty() ? null : v;
     }
 
     private BookingDocumentResponse toResponse(BookingDocument d) {
@@ -306,7 +311,7 @@ public class BookingDocumentService {
     /**
      * An air ticket names its travellers - the client's own members, snapshotted as the ticket names them -
      * and its flights, from which its flat flight details are worked out. A hotel or transfer voucher may name its guests
-     * (client 27 Nov); any other voucher carries neither.
+     * (client 27 Nov), as may any voucher of a Miscellaneous booking (client 2026-12-10); any other voucher carries neither.
      */
     private void applyTrip(Booking booking, BookingDocument document, BookingDocumentCreateRequest request) {
         if (request.getDocType() == com.voyra.crm.enums.BookingDocumentType.ANCILLARY) {
@@ -314,7 +319,8 @@ public class BookingDocumentService {
             return;
         }
         if (request.getDocType() == com.voyra.crm.enums.BookingDocumentType.HOTEL_VOUCHER
-                || request.getDocType() == com.voyra.crm.enums.BookingDocumentType.TRANSFER_VOUCHER) {
+                || request.getDocType() == com.voyra.crm.enums.BookingDocumentType.TRANSFER_VOUCHER
+                || booking.getType() == com.voyra.crm.enums.BookingType.MISCELLANEOUS) {
             List<String> guests = travellerIds(request);
             document.setTravellers(guests.isEmpty() ? null : snapshot(booking, guests, booking.getJourneyDate()));
             document.setLegs(null);

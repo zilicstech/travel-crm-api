@@ -84,21 +84,25 @@ class BookingDocumentServiceTest {
         BookingDocumentCreateRequest r = edit("4000", "10");
         r.setPaymentMode(com.voyra.crm.enums.PaymentMode.UPI);
         r.setPaymentRef("  4521  ");
+        r.setPaymentBank("  HDFC Bank ");
 
         service.updateDocument("B1", "D1", r);
 
         assertThat(voucher.getPaymentMode()).isEqualTo(com.voyra.crm.enums.PaymentMode.UPI);
         assertThat(voucher.getPaymentRef()).isEqualTo("4521");
+        assertThat(voucher.getPaymentBank()).isEqualTo("HDFC Bank");
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<java.util.List<com.voyra.crm.dto.AuditChange>> changes = org.mockito.ArgumentCaptor.forClass(java.util.List.class);
         verify(bookingService).auditVoucher(org.mockito.ArgumentMatchers.eq(booking), changes.capture());
         assertThat(changes.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField)
-                .containsExactly("Voucher PNR2: reference", "Voucher PNR2: paid to supplier by", "Voucher PNR2: UTR / reference");
+                .containsExactly("Voucher PNR2: reference", "Voucher PNR2: paid to supplier by", "Voucher PNR2: bank", "Voucher PNR2: UTR / reference");
 
         // a blank reference is none; only bank transfer, card, UPI or cash
         r.setPaymentRef("   ");
+        r.setPaymentBank(" ");
         service.updateDocument("B1", "D1", r);
         assertThat(voucher.getPaymentRef()).isNull();
+        assertThat(voucher.getPaymentBank()).isNull();
         r.setPaymentRef(null);
         service.updateDocument("B1", "D1", r);
         assertThat(voucher.getPaymentRef()).isNull();
@@ -447,6 +451,25 @@ class BookingDocumentServiceTest {
                 .containsExactly("Abhishek Kumar Singh");
         assertThat(saved.getAllValues().get(0).getLegs()).isNull();
         assertThat(saved.getAllValues().get(1).getTravellers()).isNull();
+    }
+
+    @Test
+    void aMiscellaneousVoucherMayNameItsTravellers() {
+        signIn();
+        when(bookingService.lockForVoucher("X1")).thenReturn(flight.toBuilder().id("X1").type(com.voyra.crm.enums.BookingType.MISCELLANEOUS).build());
+        when(memberRepository.findByMemberIdAndClientId("M1", "C1"))
+                .thenReturn(Optional.of(member("M1", "Abhishek Kumar Singh", java.time.LocalDate.of(1990, 1, 1))));
+        BookingDocumentCreateRequest other = ticket("M1");
+        other.setDocType(BookingDocumentType.OTHER);
+        other.setLegs(null);
+        org.mockito.ArgumentCaptor<BookingDocument> saved = org.mockito.ArgumentCaptor.forClass(BookingDocument.class);
+
+        service.addDocument("X1", other);
+
+        verify(bookingDocumentRepository).save(saved.capture());
+        assertThat(saved.getValue().getTravellers()).extracting(com.voyra.crm.dto.VoucherTraveller::getName)
+                .containsExactly("Abhishek Kumar Singh");
+        assertThat(saved.getValue().getLegs()).isNull();
     }
 
     private BookingDocumentCreateRequest ancillary(String kind, String... memberIds) {

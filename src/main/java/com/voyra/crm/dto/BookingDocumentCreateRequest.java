@@ -35,6 +35,10 @@ public class BookingDocumentCreateRequest implements com.voyra.crm.models.Foreig
     @Schema(description = "The UTR or other reference of that payment; optional", example = "412345678901")
     private String paymentRef;
 
+    @jakarta.validation.constraints.Size(max = 100, message = "Bank name must be 100 characters or fewer")
+    @Schema(description = "The bank the supplier was paid from; optional", example = "HDFC Bank")
+    private String paymentBank;
+
     @jakarta.validation.constraints.DecimalMin(value = "0.0", message = "Net cost cannot be negative")
     @Schema(description = "What the supplier charges for this voucher - added to the booking's net cost", example = "4000.00")
     private java.math.BigDecimal netCost;

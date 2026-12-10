@@ -703,6 +703,13 @@ stays the platform's; Voyra's partial refund, wallet refund and cancel stay on V
 their suppliers), "Assigned by" on a new booking, and a PNR / Ref column on the bookings list. Flight reissue waits for the
 owner's ruling on how its money works. Design `docs/superpowers/specs/2026-11-25-booking-extras-design.md`.
 
+## Client round 10 Dec 2026-12-10 (owner rulings)
+
+Tenant `V14__trip_type_and_payment_bank.sql`: `lead.international_trip` (Domestic / International, asked up front on Add Lead
+and New Booking, NULL on older leads; optional in the API, required by the screens) and `booking_document.payment_bank` (the
+bank the supplier was paid from, record only). Any voucher of a Miscellaneous booking may name its passengers. Accounts edit
+the accountant remark straight in the bookings list (existing endpoint). Next tenant migration is V15.
+
 ## Visa status set by hand 2026-11-27 (owner ruling)
 
 A visa case's overall status (Docs pending, Appointment scheduled, Submitted, Approved, Rejected) is set by hand through
