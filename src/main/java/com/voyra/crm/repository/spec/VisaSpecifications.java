@@ -43,6 +43,9 @@ public final class VisaSpecifications {
             if (filter.country() != null && !filter.country().isBlank()) {
                 and.add(cb.equal(cb.lower(root.get("country")), filter.country().trim().toLowerCase(Locale.ROOT)));
             }
+            if (filter.visaType() != null && !filter.visaType().isBlank()) {
+                and.add(cb.equal(cb.lower(root.get("visaType")), filter.visaType().trim().toLowerCase(Locale.ROOT)));
+            }
             if (filter.status() != null) and.add(cb.equal(root.get("status"), filter.status()));
             if (filter.openedFrom() != null) and.add(cb.greaterThanOrEqualTo(root.get("createdDate"), filter.openedFrom().atStartOfDay()));
             if (filter.openedTo() != null) and.add(cb.lessThan(root.get("createdDate"), filter.openedTo().plusDays(1).atStartOfDay()));

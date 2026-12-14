@@ -73,12 +73,13 @@ class VisaSheetQueryTest {
             .options(List.of()).active(true).build();
     private final VisaField con = VisaField.builder().id("con").scope(VisaFieldScope.COUNTRY).country("Kenya").label("CONTRACT")
             .type(VisaFieldType.FILE).options(List.of()).active(true).build();
-    private final VisaListFilter kenya = new VisaListFilter(null, "Kenya", null, null, null, null, Map.of("med", "PENDING"));
+    private final VisaListFilter kenya = new VisaListFilter(null, "Kenya", null, null, null, null, null, Map.of("med", "PENDING"));
 
     @BeforeEach
     void setUp() {
         signIn("T1", UserType.AGENCY_OWNER);
-        given(visaFieldService.activeFor("Kenya")).willReturn(List.of(ok, med, con));
+        given(visaFieldService.activeFor("Kenya", null)).willReturn(List.of(ok, med, con));
+        given(visaFieldService.activeFor("Kenya", "Tourist")).willReturn(List.of(ok, med, con));
     }
 
     @AfterEach
@@ -151,7 +152,7 @@ class VisaSheetQueryTest {
         given(visaRepository.findAll(any(Specification.class), any(Pageable.class))).willReturn(new PageImpl<>(List.of(v, bare)));
         given(visaFileRepository.findByVisaIdIn(List.of("V1", "V2"))).willReturn(List.of(VisaFile.builder().visaId("V1").fieldId("con").fileName("c.pdf").build()));
 
-        VisaExportService.Export out = export.export(new VisaListFilter("ravi", "Kenya", VisaStatus.DOCUMENTS_PENDING, "A1",
+        VisaExportService.Export out = export.export(new VisaListFilter("ravi", "Kenya", "Tourist", VisaStatus.DOCUMENTS_PENDING, "A1",
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), Map.of("med", "PENDING")), null);
 
         String[] lines = out.csv().split("\n");
@@ -164,7 +165,7 @@ class VisaSheetQueryTest {
         assertThat(out.truncated()).isFalse();
         ArgumentCaptor<String> label = ArgumentCaptor.forClass(String.class);
         verify(auditService).recordReveal(eq(AuditEntityType.VISA), eq("export"), label.capture());
-        assertThat(label.getValue()).isEqualTo("Visa sheet exported: 2 rows (country=Kenya, status=DOCUMENTS_PENDING, agent=A1, from=2026-01-01, "
+        assertThat(label.getValue()).isEqualTo("Visa sheet exported: 2 rows (country=Kenya, visaType=Tourist, status=DOCUMENTS_PENDING, agent=A1, from=2026-01-01, "
                 + "to=2026-12-31, search=yes, field filters=1)").doesNotContain("ravi");
     }
 
@@ -176,7 +177,7 @@ class VisaSheetQueryTest {
                 .country("Kenya").visaType("T").fieldValues(new HashMap<>()).build()));
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         given(visaRepository.findAll(any(Specification.class), pageable.capture())).willReturn(new PageImpl<>(many));
-        VisaExportService.Export out = export.export(new VisaListFilter(null, " ", null, null, null, null, null), null);
+        VisaExportService.Export out = export.export(new VisaListFilter(null, " ", null, null, null, null, null, null), null);
         assertThat(pageable.getValue().getPageSize()).isEqualTo(5001);
         assertThat(out.rows()).isEqualTo(5000);
         assertThat(out.truncated()).isTrue();

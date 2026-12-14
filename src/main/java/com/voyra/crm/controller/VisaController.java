@@ -116,6 +116,7 @@ public class VisaController {
             @RequestParam(value = "sort", required = false) String sort,
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "country", required = false) String country,
+            @RequestParam(value = "visaType", required = false) String visaType,
             @RequestParam(value = "status", required = false) com.voyra.crm.enums.VisaStatus status,
             @RequestParam(value = "agentId", required = false) String agentId,
             @RequestParam(value = "openedFrom", required = false) java.time.LocalDate openedFrom,
@@ -126,7 +127,7 @@ public class VisaController {
             return ResponseEntity.ok(visaService.listVisas());
         }
         return ResponseEntity.ok(visaService.searchVisas(
-                new com.voyra.crm.models.VisaListFilter(q, country, status, agentId, openedFrom, openedTo, fieldFilters(params)), sort, pageable));
+                new com.voyra.crm.models.VisaListFilter(q, country, visaType, status, agentId, openedFrom, openedTo, fieldFilters(params)), sort, pageable));
     }
 
     @GetMapping("/export.csv")
@@ -136,13 +137,14 @@ public class VisaController {
             @RequestParam(value = "sort", required = false) String sort,
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "country", required = false) String country,
+            @RequestParam(value = "visaType", required = false) String visaType,
             @RequestParam(value = "status", required = false) com.voyra.crm.enums.VisaStatus status,
             @RequestParam(value = "agentId", required = false) String agentId,
             @RequestParam(value = "openedFrom", required = false) java.time.LocalDate openedFrom,
             @RequestParam(value = "openedTo", required = false) java.time.LocalDate openedTo,
             @RequestParam Map<String, String> params) {
         com.voyra.crm.service.VisaExportService.Export export = visaExportService.export(
-                new com.voyra.crm.models.VisaListFilter(q, country, status, agentId, openedFrom, openedTo, fieldFilters(params)), sort);
+                new com.voyra.crm.models.VisaListFilter(q, country, visaType, status, agentId, openedFrom, openedTo, fieldFilters(params)), sort);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"visa-applications.csv\"")

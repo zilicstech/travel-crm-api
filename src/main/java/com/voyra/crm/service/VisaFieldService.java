@@ -5,6 +5,7 @@ import com.voyra.crm.dto.VisaFieldOrderRequest;
 import com.voyra.crm.dto.VisaFieldRequest;
 import com.voyra.crm.dto.VisaFieldResponse;
 import com.voyra.crm.entity.VisaField;
+import com.voyra.crm.entity.VisaType;
 import com.voyra.crm.enums.AuditEntityType;
 import com.voyra.crm.enums.VisaFieldScope;
 import com.voyra.crm.enums.VisaFieldType;
@@ -13,6 +14,7 @@ import com.voyra.crm.exception.FieldValidationException;
 import com.voyra.crm.exception.NotFoundException;
 import com.voyra.crm.repository.VisaFieldRepository;
 import com.voyra.crm.repository.VisaRepository;
+import com.voyra.crm.repository.VisaTypeRepository;
 import com.voyra.crm.security.SecurityContextUtil;
 import com.voyra.crm.util.UniqueIdResolver;
 import lombok.RequiredArgsConstructor;
@@ -32,8 +34,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The visa fields an agency asks for: common ones for every country, and per-country ones. Removing a field only
- * deactivates it, and adding back a removed label restores the same row, so applications that hold values keep them.
+ * The visa fields an agency asks for: common ones for every country, and per-country ones, optionally restricted to
+ * selected visa types. Removing a field only deactivates it, and adding back a removed label restores the same row.
  */
 @Service
 @RequiredArgsConstructor
@@ -45,17 +47,28 @@ public class VisaFieldService {
 
     private final VisaFieldRepository repository;
     private final VisaRepository visaRepository;
+    private final VisaTypeRepository visaTypeRepository;
     private final AuditService auditService;
 
     @Transactional(readOnly = true)
-    public List<VisaFieldResponse> forCountry(String country) {
-        return activeFor(country).stream().map(VisaFieldService::toResponse).toList();
+    public List<VisaFieldResponse> forCountry(String country, String visaType) {
+        return activeFor(country, visaType).stream().map(VisaFieldService::toResponse).toList();
     }
 
-    /** Active common fields, then the active fields of that country; a blank country gives the common ones only. */
+    /** Active common fields, then the active fields of that country, filtered to {@code visaType} when given. */
     @Transactional(readOnly = true)
-    public List<VisaField> activeFor(String country) {
-        return repository.findActiveFor(country == null ? "" : country.trim());
+    public List<VisaField> activeFor(String country, String visaType) {
+        List<VisaField> fields = repository.findActiveFor(country == null ? "" : country.trim());
+        String wantedType = visaType == null ? "" : visaType.trim();
+        if (wantedType.isEmpty()) {
+            return fields;
+        }
+        return fields.stream().filter(f -> matchesVisaType(f, wantedType)).toList();
+    }
+
+    static boolean matchesVisaType(VisaField field, String visaType) {
+        List<String> types = field.getVisaTypes();
+        return types == null || types.isEmpty() || types.stream().anyMatch(t -> t.equalsIgnoreCase(visaType));
     }
 
     @Transactional(readOnly = true)
@@ -81,6 +94,7 @@ public class VisaFieldService {
         String country = countryOf(request.getScope(), request.getCountry());
         String label = request.getLabel().trim();
         List<String> options = optionsOf(request.getType(), request.getOptions());
+        List<String> visaTypes = visaTypesOf(request.getScope(), country, request.getVisaTypes(), List.of());
         List<VisaField> group = repository.findInGroup(request.getScope(), country);
         rejectTakenLabel(group, label, null);
         if (group.stream().filter(VisaField::isActive).count() >= MAX_FIELDS) {
@@ -97,6 +111,7 @@ public class VisaFieldService {
             removed.setActive(true);
             removed.setLabel(label);
             removed.setOptions(options);
+            removed.setVisaTypes(visaTypes);
             removed.setMandatory(request.isMandatory());
             removed.setSortOrder(next);
             removed.setUpdatedAt(now);
@@ -108,7 +123,8 @@ public class VisaFieldService {
         }
         VisaField field = repository.save(VisaField.builder()
                 .id(UniqueIdResolver.resolve(repository::existsById))
-                .scope(request.getScope()).country(country).label(label).type(request.getType()).options(options)
+                .scope(request.getScope()).country(country).label(label).type(request.getType())
+                .options(options).visaTypes(visaTypes)
                 .mandatory(request.isMandatory()).sortOrder(next).active(true)
                 .createdAt(now).createdBy(by)
                 .build());
@@ -116,7 +132,7 @@ public class VisaFieldService {
         return toResponse(field);
     }
 
-    /** Label, options and Mandatory change; scope, country and type stay. An option renamed in place rewrites stored values. */
+    /** Label, options, visaTypes and Mandatory change; scope, country and type stay. An option renamed in place rewrites stored values. */
     @Transactional
     public VisaFieldResponse update(String id, VisaFieldRequest request) {
         VisaField field = active(id);
@@ -130,6 +146,8 @@ public class VisaFieldService {
         }
         String label = request.getLabel().trim();
         List<String> options = optionsOf(field.getType(), request.getOptions());
+        List<String> beforeTypes = field.getVisaTypes() == null ? List.of() : field.getVisaTypes();
+        List<String> visaTypes = visaTypesOf(field.getScope(), field.getCountry(), request.getVisaTypes(), beforeTypes);
         rejectTakenLabel(repository.findInGroup(field.getScope(), field.getCountry()), label, id);
 
         List<AuditChange> changes = new ArrayList<>();
@@ -144,9 +162,14 @@ public class VisaFieldService {
             changes.add(change("options", String.join(", ", before), String.join(", ", options)));
             renameInPlace(id, before, options);
         }
+        List<String> afterTypes = visaTypes == null ? List.of() : visaTypes;
+        if (!beforeTypes.equals(afterTypes)) {
+            changes.add(change("visaTypes", String.join(", ", beforeTypes), String.join(", ", afterTypes)));
+        }
         field.setLabel(label);
         field.setMandatory(request.isMandatory());
         field.setOptions(options);
+        field.setVisaTypes(visaTypes);
         field.setUpdatedAt(LocalDateTime.now());
         field.setUpdatedBy(SecurityContextUtil.getCurrentUserId().orElse(null));
         repository.save(field);
@@ -195,6 +218,37 @@ public class VisaFieldService {
                 visaRepository.renameOption(id, old, now);
             }
         }
+    }
+
+    private List<String> visaTypesOf(VisaFieldScope scope, String country, List<String> raw, List<String> kept) {
+        List<String> items = raw == null ? List.of() : raw.stream().map(t -> t == null ? "" : t.trim()).toList();
+        if (items.isEmpty()) {
+            return null;
+        }
+        List<VisaType> activeTypes = visaTypeRepository.findByActiveTrueOrderBySortOrderAscNameAsc();
+        Set<String> seen = new HashSet<>();
+        List<String> out = new ArrayList<>();
+        for (String item : items) {
+            if (item.isEmpty()) {
+                throw new FieldValidationException("visaTypes", "Visa type cannot be blank");
+            }
+            if (!seen.add(item.toLowerCase(Locale.ROOT))) {
+                throw new FieldValidationException("visaTypes", "Visa type \"" + item + "\" is listed twice");
+            }
+            VisaType vt = activeTypes.stream().filter(t -> t.getName().equalsIgnoreCase(item)).findFirst().orElse(null);
+            if (vt != null) {
+                if (scope == VisaFieldScope.COUNTRY && !VisaTypeService.appliesTo(vt, country)) {
+                    throw new FieldValidationException("visaTypes",
+                            "Visa type \"" + vt.getName() + "\" is not available for " + country);
+                }
+                out.add(vt.getName());
+            } else {
+                String existing = kept.stream().filter(t -> t.equalsIgnoreCase(item)).findFirst()
+                        .orElseThrow(() -> new FieldValidationException("visaTypes", "Unknown visa type: " + item));
+                out.add(existing);
+            }
+        }
+        return out;
     }
 
     private VisaField active(String id) {
@@ -258,6 +312,7 @@ public class VisaFieldService {
         return VisaFieldResponse.builder()
                 .id(f.getId()).scope(f.getScope()).country(f.getCountry()).label(f.getLabel()).type(f.getType())
                 .options(f.getOptions() == null ? List.of() : f.getOptions())
+                .visaTypes(f.getVisaTypes() == null ? List.of() : f.getVisaTypes())
                 .mandatory(f.isMandatory()).sortOrder(f.getSortOrder()).active(f.isActive())
                 .build();
     }

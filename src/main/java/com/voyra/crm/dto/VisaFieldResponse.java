@@ -35,6 +35,9 @@ public class VisaFieldResponse {
     @Schema(description = "Dropdown options, empty for other types", example = "[\"RECVD\", \"PENDING\"]")
     private List<String> options;
 
+    @Schema(description = "Applicable visa types; empty means all visa types", example = "[\"Tourist\", \"e-Visa\"]")
+    private List<String> visaTypes;
+
     @Schema(example = "true")
     private boolean mandatory;
 

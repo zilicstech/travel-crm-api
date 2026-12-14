@@ -41,6 +41,9 @@ public class VisaFieldRequest {
             example = "[\"RECVD\", \"PENDING\"]")
     private List<String> options;
 
+    @Schema(description = "Applicable visa types; empty or null means all visa types", example = "[\"Tourist\", \"e-Visa\"]")
+    private List<String> visaTypes;
+
     @Schema(description = "Must be filled when an application is opened", example = "true")
     private boolean mandatory;
 }

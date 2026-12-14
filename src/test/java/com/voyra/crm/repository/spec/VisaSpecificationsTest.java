@@ -36,7 +36,7 @@ class VisaSpecificationsTest {
     }
 
     private static VisaListFilter filter(String q, Map<String, String> fieldFilters) {
-        return new VisaListFilter(q, null, null, null, null, null, fieldFilters);
+        return new VisaListFilter(q, null, null, null, null, null, null, fieldFilters);
     }
 
     private static Map<String, String> map(String... kv) {
@@ -48,16 +48,16 @@ class VisaSpecificationsTest {
     @Test
     void nothingAskedMatchesEverything() {
         assertThat(build(VisaSpecifications.matching(filter(null, null), fields, null))).isEqualTo("and()");
-        assertThat(build(VisaSpecifications.matching(new VisaListFilter(" ", " ", null, " ", null, null, map("med", " ")), fields, null)))
+        assertThat(build(VisaSpecifications.matching(new VisaListFilter(" ", " ", " ", null, " ", null, null, map("med", " ")), fields, null)))
                 .isEqualTo("and()");
     }
 
     @Test
     void anAgentIsAlwaysScopedAndBuiltInFiltersApply() {
-        VisaListFilter all = new VisaListFilter(null, " Kenya ", VisaStatus.SUBMITTED, "A2", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null);
+        VisaListFilter all = new VisaListFilter(null, " Kenya ", " Tourist ", VisaStatus.SUBMITTED, "A2", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null);
         assertThat(build(VisaSpecifications.matching(all, fields, "A1"))).isEqualTo("and(equal(root.agentId, A1), equal(root.agentId, A2), "
-                + "equal(lower(root.country), kenya), equal(root.status, SUBMITTED), greaterThanOrEqualTo(root.createdDate, 2026-11-01T00:00), "
-                + "lessThan(root.createdDate, 2026-12-01T00:00))");
+                + "equal(lower(root.country), kenya), equal(lower(root.visaType), tourist), equal(root.status, SUBMITTED), "
+                + "greaterThanOrEqualTo(root.createdDate, 2026-11-01T00:00), lessThan(root.createdDate, 2026-12-01T00:00))");
     }
 
     @Test

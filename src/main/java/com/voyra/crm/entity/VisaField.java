@@ -51,6 +51,10 @@ public class VisaField {
     @Column(name = "options", columnDefinition = "text[]")
     private List<String> options;
 
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "visa_types", columnDefinition = "text[]")
+    private List<String> visaTypes;
+
     @Column(name = "mandatory", nullable = false)
     private boolean mandatory;
 

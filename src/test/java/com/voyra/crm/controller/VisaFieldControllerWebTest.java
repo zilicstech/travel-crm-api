@@ -50,26 +50,26 @@ class VisaFieldControllerWebTest {
 
     @Test
     void ownerAndAgentDownloadTheChecklistPdf() throws Exception {
-        given(checklistService.pdf(any(), any())).willReturn(new VisaChecklistService.ChecklistPdf("visa-checklist-kenya.pdf", new byte[]{37, 80}));
-        mvc.perform(get("/api/visa-fields/checklist").param("country", "Kenya").param("skip", "F1", "F2").with(as(UserType.AGENT)))
+        given(checklistService.pdf(any(), any(), any())).willReturn(new VisaChecklistService.ChecklistPdf("visa-checklist-kenya.pdf", new byte[]{37, 80}));
+        mvc.perform(get("/api/visa-fields/checklist").param("country", "Kenya").param("visaType", "Tourist").param("skip", "F1", "F2").with(as(UserType.AGENT)))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/pdf"))
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("visa-checklist-kenya.pdf")))
                 .andExpect(content().bytes(new byte[]{37, 80}));
         mvc.perform(get("/api/visa-fields/checklist").param("country", "Kenya").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
-        verify(checklistService).pdf("Kenya", List.of("F1", "F2"));
-        verify(checklistService).pdf("Kenya", null);
+        verify(checklistService).pdf("Kenya", "Tourist", List.of("F1", "F2"));
+        verify(checklistService).pdf("Kenya", null, null);
         mvc.perform(get("/api/visa-fields/checklist").param("country", "Kenya").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
     }
 
     @Test
     void ownerAndAgentReadTheFields() throws Exception {
-        mvc.perform(get("/api/visa-fields").param("country", "Kenya").with(as(UserType.AGENT))).andExpect(status().isOk());
+        mvc.perform(get("/api/visa-fields").param("country", "Kenya").param("visaType", "Tourist").with(as(UserType.AGENT))).andExpect(status().isOk());
         mvc.perform(get("/api/visa-fields").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
         mvc.perform(get("/api/visa-fields/all").with(as(UserType.AGENT))).andExpect(status().isOk());
         mvc.perform(get("/api/visa-fields/countries").with(as(UserType.AGENT))).andExpect(status().isOk());
-        verify(service).forCountry("Kenya");
-        verify(service).forCountry(null);
+        verify(service).forCountry("Kenya", "Tourist");
+        verify(service).forCountry(null, null);
         verify(service).all();
         verify(service).countries();
     }

@@ -98,6 +98,7 @@ public class VisaExportService {
     private static String describe(VisaListFilter f) {
         Map<String, Object> parts = new java.util.LinkedHashMap<>();
         parts.put("country", f.country());
+        parts.put("visaType", f.visaType());
         parts.put("status", f.status());
         parts.put("agent", f.agentId());
         parts.put("from", f.openedFrom());

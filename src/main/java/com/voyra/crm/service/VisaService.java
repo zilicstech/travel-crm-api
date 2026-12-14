@@ -122,7 +122,7 @@ public class VisaService {
                 .orElseThrow(() -> new FieldValidationException("memberId", "That traveller is not one of this client's"));
         Map<String, MultipartFile> given = withContent(files);
         given.values().forEach(file -> UploadValidator.assertAllowed(file, MAX_FILE_BYTES));
-        List<VisaField> asked = visaFieldService.activeFor(request.getCountry());
+        List<VisaField> asked = visaFieldService.activeFor(request.getCountry(), request.getVisaType());
         Map<String, String> values = VisaFieldValues.check(request.getValues() == null ? Map.of() : request.getValues(),
                 byId(asked), given.keySet(), asked.stream().filter(VisaField::isMandatory).toList());
         values.values().removeIf(String::isEmpty);
@@ -176,7 +176,7 @@ public class VisaService {
         }
         List<AuditChange> changes = new ArrayList<>();
         if (request.getValues() != null && !request.getValues().isEmpty()) {
-            Map<String, VisaField> asked = byId(visaFieldService.activeFor(visa.getCountry()));
+            Map<String, VisaField> asked = byId(visaFieldService.activeFor(visa.getCountry(), visa.getVisaType()));
             List<VisaField> mandatorySent = request.getValues().keySet().stream()
                     .map(asked::get).filter(f -> f != null && f.isMandatory()).toList();
             Map<String, String> values = VisaFieldValues.check(request.getValues(), asked, Set.of(), mandatorySent);
@@ -259,7 +259,7 @@ public class VisaService {
     }
 
     private VisaField fileField(Visa visa, String fieldId) {
-        VisaField field = byId(visaFieldService.activeFor(visa.getCountry())).get(fieldId);
+        VisaField field = byId(visaFieldService.activeFor(visa.getCountry(), visa.getVisaType())).get(fieldId);
         if (field == null || field.getType() != VisaFieldType.FILE) {
             throw new FieldValidationException(VisaFieldValues.key(fieldId), "This field takes no file");
         }
@@ -363,7 +363,7 @@ public class VisaService {
     @Transactional(readOnly = true)
     public VisaQuery query(VisaListFilter filter, String sort) {
         CustomUserPrincipal principal = SecurityContextUtil.getCurrentUserOrThrow();
-        List<VisaField> fields = visaFieldService.activeFor(filter.country());
+        List<VisaField> fields = visaFieldService.activeFor(filter.country(), filter.visaType());
         Map<String, VisaField> byId = byId(fields);
         Specification<Visa> spec = VisaSpecifications.matching(filter, byId, principal.isAgent() ? principal.userId() : null);
         String[] parts = sort == null || sort.isBlank() ? new String[]{"caseNo", "desc"} : sort.trim().split(",", 2);
@@ -397,7 +397,7 @@ public class VisaService {
         Visa visa = findAccessibleVisa(id);
         List<VisaFile> files = visaFileRepository.findByVisaId(id);
         VisaResponse response = toResponse(visa, files);
-        Set<String> asked = visaFieldService.activeFor(visa.getCountry()).stream().map(VisaField::getId).collect(Collectors.toSet());
+        Set<String> asked = visaFieldService.activeFor(visa.getCountry(), visa.getVisaType()).stream().map(VisaField::getId).collect(Collectors.toSet());
         Set<String> held = new java.util.HashSet<>(visa.getFieldValues().keySet());
         files.forEach(f -> held.add(f.getFieldId()));
         held.removeAll(asked);

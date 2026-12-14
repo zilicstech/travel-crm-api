@@ -4,14 +4,17 @@ import com.voyra.crm.dto.VisaFieldOrderRequest;
 import com.voyra.crm.dto.VisaFieldRequest;
 import com.voyra.crm.dto.VisaFieldResponse;
 import com.voyra.crm.entity.VisaField;
+import com.voyra.crm.entity.VisaType;
 import com.voyra.crm.enums.AuditEntityType;
 import com.voyra.crm.enums.VisaFieldScope;
 import com.voyra.crm.enums.VisaFieldType;
+import com.voyra.crm.enums.VisaTypeScope;
 import com.voyra.crm.exception.BookingConflictException;
 import com.voyra.crm.exception.FieldValidationException;
 import com.voyra.crm.exception.NotFoundException;
 import com.voyra.crm.repository.VisaFieldRepository;
 import com.voyra.crm.repository.VisaRepository;
+import com.voyra.crm.repository.VisaTypeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,16 +50,22 @@ class VisaFieldServiceTest {
 
     @Mock private VisaFieldRepository repository;
     @Mock private VisaRepository visaRepository;
+    @Mock private VisaTypeRepository visaTypeRepository;
     @Mock private AuditService auditService;
     @InjectMocks private VisaFieldService service;
 
     private final List<VisaField> group = new ArrayList<>();
+    private final List<VisaType> activeVisaTypes = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         given(repository.findInGroup(any(), any())).willAnswer(inv -> group);
         given(repository.save(any(VisaField.class))).willAnswer(inv -> inv.getArgument(0));
         given(repository.existsById(anyString())).willReturn(false);
+        activeVisaTypes.add(VisaType.builder().id("vt1").name("Tourist").scope(VisaTypeScope.ALL).active(true).build());
+        activeVisaTypes.add(VisaType.builder().id("vt2").name("e-Visa").scope(VisaTypeScope.COUNTRIES).countries(List.of("Kenya")).active(true).build());
+        activeVisaTypes.add(VisaType.builder().id("vt3").name("Golden Visa").scope(VisaTypeScope.COUNTRIES).countries(List.of("Oman")).active(true).build());
+        given(visaTypeRepository.findByActiveTrueOrderBySortOrderAscNameAsc()).willAnswer(inv -> activeVisaTypes);
     }
 
     private static VisaFieldRequest req(VisaFieldScope scope, String country, String label, VisaFieldType type, List<String> options) {
@@ -273,14 +282,61 @@ class VisaFieldServiceTest {
     }
 
     @Test
-    void forCountryListsCommonThenCountryCaseInsensitive() {
+    void forCountryListsCommonThenCountryCaseInsensitiveAndFiltersByVisaType() {
         VisaField common = field("c", VisaFieldScope.COMMON, null, "Passport", VisaFieldType.FILE, true, 0);
-        VisaField kenya = field("k", VisaFieldScope.COUNTRY, "Kenya", "EVISA", VisaFieldType.TEXT, true, 0);
-        given(repository.findActiveFor("kenya")).willReturn(List.of(common, kenya));
+        VisaField emptyTypes = field("e", VisaFieldScope.COUNTRY, "Kenya", "Note", VisaFieldType.TEXT, true, 1);
+        emptyTypes.setVisaTypes(List.of());
+        VisaField kenya = field("k", VisaFieldScope.COUNTRY, "Kenya", "EVISA", VisaFieldType.TEXT, true, 2);
+        kenya.setVisaTypes(List.of("e-Visa"));
+        given(repository.findActiveFor("kenya")).willReturn(List.of(common, emptyTypes, kenya));
         given(repository.findActiveFor("")).willReturn(List.of(common));
-        assertThat(service.forCountry(" kenya ")).extracting(VisaFieldResponse::getId).containsExactly("c", "k");
-        assertThat(service.forCountry(null)).extracting(VisaFieldResponse::getId).containsExactly("c");
-        assertThat(service.activeFor("kenya")).containsExactly(common, kenya);
+        assertThat(service.forCountry(" kenya ", null)).extracting(VisaFieldResponse::getId).containsExactly("c", "e", "k");
+        assertThat(service.forCountry(" kenya ", "  ")).extracting(VisaFieldResponse::getId).containsExactly("c", "e", "k");
+        assertThat(service.forCountry(" kenya ", "Tourist")).extracting(VisaFieldResponse::getId).containsExactly("c", "e");
+        assertThat(service.forCountry(" kenya ", "E-VISA")).extracting(VisaFieldResponse::getId).containsExactly("c", "e", "k");
+        assertThat(service.forCountry(null, null)).extracting(VisaFieldResponse::getId).containsExactly("c");
+        assertThat(service.activeFor("kenya", null)).containsExactly(common, emptyTypes, kenya);
+    }
+
+    @Test
+    void validatesAndAuditsApplicableVisaTypesOnCreateAndUpdate() {
+        VisaFieldRequest withTypes = req(VisaFieldScope.COUNTRY, "Kenya", "Invite", VisaFieldType.FILE, null);
+        withTypes.setVisaTypes(List.of(" tourist ", "E-VISA"));
+        VisaFieldResponse created = service.create(withTypes);
+        assertThat(created.getVisaTypes()).containsExactly("Tourist", "e-Visa");
+
+        // Common field accepts any active visa type, including country-scoped ones
+        VisaFieldRequest commonTyped = req(VisaFieldScope.COMMON, null, "Golden Doc", VisaFieldType.FILE, null);
+        commonTyped.setVisaTypes(List.of("Golden Visa"));
+        assertThat(service.create(commonTyped).getVisaTypes()).containsExactly("Golden Visa");
+
+        // Validation refusals: blank, null entry, duplicate, unknown, or not applicable to country
+        for (List<String> bad : List.of(
+                List.of(" "),
+                java.util.Arrays.asList("Tourist", null),
+                List.of("Tourist", "TOURIST"),
+                List.of("Unknown"),
+                List.of("Golden Visa"))) {
+            VisaFieldRequest badReq = req(VisaFieldScope.COUNTRY, "Kenya", "Other", VisaFieldType.TEXT, null);
+            badReq.setVisaTypes(bad);
+            assertThatThrownBy(() -> service.create(badReq))
+                    .isInstanceOfSatisfying(FieldValidationException.class, e -> assertThat(e.getField()).isEqualTo("visaTypes"));
+        }
+
+        // Update: keeps a previously attached deactivated visa type, audits changes, and clears back to all
+        VisaField stored = field("f1", VisaFieldScope.COUNTRY, "Kenya", "Invite", VisaFieldType.FILE, true, 0);
+        stored.setVisaTypes(List.of("LegacyVisa", "Tourist"));
+        group.add(stored);
+        given(repository.findById("f1")).willReturn(Optional.of(stored));
+
+        VisaFieldRequest keepLegacy = req(VisaFieldScope.COUNTRY, "Kenya", "Invite", VisaFieldType.FILE, null);
+        keepLegacy.setVisaTypes(List.of("legacyvisa", "e-Visa"));
+        VisaFieldResponse updated = service.update("f1", keepLegacy);
+        assertThat(updated.getVisaTypes()).containsExactly("LegacyVisa", "e-Visa");
+
+        VisaFieldRequest clearTypes = req(VisaFieldScope.COUNTRY, "Kenya", "Invite", VisaFieldType.FILE, null);
+        clearTypes.setVisaTypes(List.of());
+        assertThat(service.update("f1", clearTypes).getVisaTypes()).isEmpty();
     }
 
     @Test

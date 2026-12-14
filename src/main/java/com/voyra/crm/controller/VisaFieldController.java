@@ -41,9 +41,12 @@ public class VisaFieldController {
     private final VisaChecklistService checklistService;
 
     @GetMapping
-    @Operation(summary = "Fields for one country", description = "Active common fields, then that country's. No country: common only.")
-    public ResponseEntity<List<VisaFieldResponse>> forCountry(@RequestParam(value = "country", required = false) String country) {
-        return ResponseEntity.ok(service.forCountry(country));
+    @Operation(summary = "Fields for one country and optional visa type",
+            description = "Active common fields, then that country's, filtered to visaType when provided. No country: common only.")
+    public ResponseEntity<List<VisaFieldResponse>> forCountry(
+            @RequestParam(value = "country", required = false) String country,
+            @RequestParam(value = "visaType", required = false) String visaType) {
+        return ResponseEntity.ok(service.forCountry(country, visaType));
     }
 
     @GetMapping("/all")
@@ -60,10 +63,11 @@ public class VisaFieldController {
 
     @GetMapping("/checklist")
     @Operation(summary = "Client checklist PDF for one country",
-            description = "The country's common and own fields as a checklist to send the client; skip leaves fields off.")
+            description = "The country's common and own fields as a checklist to send the client; visaType filters to that visa type and skip leaves fields off.")
     public ResponseEntity<Resource> checklist(@RequestParam("country") String country,
+                                              @RequestParam(value = "visaType", required = false) String visaType,
                                               @RequestParam(value = "skip", required = false) List<String> skip) {
-        VisaChecklistService.ChecklistPdf pdf = checklistService.pdf(country, skip);
+        VisaChecklistService.ChecklistPdf pdf = checklistService.pdf(country, visaType, skip);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(pdf.fileName(), StandardCharsets.UTF_8).build().toString())

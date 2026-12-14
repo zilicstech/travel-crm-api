@@ -49,8 +49,9 @@ public class VisaChecklistService {
 
     /** @param skip field ids to leave off; unknown ids are ignored */
     @Transactional(readOnly = true)
-    public ChecklistPdf pdf(String country, Collection<String> skip) {
+    public ChecklistPdf pdf(String country, String visaType, Collection<String> skip) {
         String wanted = country == null ? "" : country.trim();
+        String wantedType = visaType == null ? "" : visaType.trim();
         // the country as Settings spells it; only a country with fields of its own gets a checklist
         String name = fieldRepository.findActiveCountries().stream().filter(c -> c.equalsIgnoreCase(wanted)).findFirst()
                 .orElseThrow(() -> new NotFoundException("No visa fields are set up for this country"));
@@ -58,16 +59,20 @@ public class VisaChecklistService {
         List<VisaChecklistPdfRenderer.Item> items = java.util.stream.Stream.concat(
                 BASICS.stream().filter(b -> !left.contains(b.id()))
                         .map(b -> new VisaChecklistPdfRenderer.Item(b.label(), VisaFieldType.FILE, List.of(), b.required(), b.note())),
-                fieldRepository.findActiveFor(name).stream().filter(f -> !left.contains(f.getId())).map(VisaChecklistService::item))
+                fieldRepository.findActiveFor(name).stream()
+                        .filter(f -> wantedType.isEmpty() || VisaFieldService.matchesVisaType(f, wantedType))
+                        .filter(f -> !left.contains(f.getId()))
+                        .map(VisaChecklistService::item))
                 .toList();
         if (items.isEmpty()) {
             throw new FieldValidationException("skip", "Keep at least one item on the checklist");
         }
+        String heading = wantedType.isEmpty() ? name : name + " (" + wantedType + ")";
         Tenant agency = tenantRepository.findById(TenantContext.getTenantId()).orElseThrow();
         byte[] bytes = VisaChecklistPdfRenderer.render(new VisaChecklistPdfRenderer.ChecklistData(agency.getAgencyName(),
                 agency.getContactEmail(), agency.getContactPhone(), agency.getAddress(), agencyLogoLoader.load(agency),
-                name, FinancialYear.dateOf(clock.instant()), items));
-        return new ChecklistPdf("visa-checklist-" + name.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "") + ".pdf", bytes);
+                heading, FinancialYear.dateOf(clock.instant()), items));
+        return new ChecklistPdf("visa-checklist-" + heading.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "") + ".pdf", bytes);
     }
 
     private static VisaChecklistPdfRenderer.Item item(VisaField f) {

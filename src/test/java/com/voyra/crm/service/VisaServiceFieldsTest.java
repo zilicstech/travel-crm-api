@@ -105,7 +105,7 @@ class VisaServiceFieldsTest {
         given(memberRepository.findById("M1")).willReturn(Optional.of(Member.builder().memberId("M1").clientId("C1").name("Ravi")
                 .passportNumber("Z123").passportExpiry(LocalDate.of(2031, 1, 1)).nationality("Indian").build()));
         given(memberRepository.findById("M9")).willReturn(Optional.of(Member.builder().memberId("M9").clientId("C2").name("Other").build()));
-        given(visaFieldService.activeFor(anyString())).willReturn(List.of(nationalityNote, medical, contract, photo));
+        given(visaFieldService.activeFor(anyString(), any())).willReturn(List.of(nationalityNote, medical, contract, photo));
         given(visaRepository.saveAndFlush(any())).willAnswer(inv -> inv.getArgument(0));
         given(visaFileRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
         given(fileStorage.store(eq("T1"), eq("visa-files"), anyString(), any())).willReturn("key-new");
@@ -243,7 +243,7 @@ class VisaServiceFieldsTest {
 
     @Test
     void theJsonCreateWithNoValuesStillWorksWhenNothingIsMandatory() {
-        given(visaFieldService.activeFor(anyString())).willReturn(List.of(nationalityNote));
+        given(visaFieldService.activeFor(anyString(), any())).willReturn(List.of(nationalityNote));
         VisaCreateRequest r = open(null);
         assertThat(service.createVisa(r).getValues()).isEmpty();
     }
@@ -320,7 +320,7 @@ class VisaServiceFieldsTest {
                 .isInstanceOfSatisfying(FieldValidationException.class, e -> assertThat(e.getErrors()).containsOnlyKeys("values.med"));
         // the case holds no "late" value; "late" became mandatory after it opened; editing "note" still saves
         VisaField late = field("late", VisaFieldType.TEXT, true);
-        given(visaFieldService.activeFor(anyString())).willReturn(List.of(nationalityNote, medical, late));
+        given(visaFieldService.activeFor(anyString(), any())).willReturn(List.of(nationalityNote, medical, late));
         assertThat(service.updateValues("VI1", VisaValuesUpdateRequest.builder().version(0L).values(map("note", "new")).build())
                 .getValues()).containsEntry("note", "new");
     }
@@ -429,7 +429,7 @@ class VisaServiceFieldsTest {
     void theDetailNamesRemovedFieldsItStillHolds() {
         Visa v = stored("T1", 0);
         v.getFieldValues().put("gone", "x");
-        given(visaFieldService.activeFor("Kenya")).willReturn(List.of(medical, nationalityNote));
+        given(visaFieldService.activeFor("Kenya", "Tourist")).willReturn(List.of(medical, nationalityNote));
         given(visaFileRepository.findByVisaId("VI1")).willReturn(List.of(VisaFile.builder().fieldId("oldfile").fileName("a.pdf").build()));
         given(visaFieldService.byIds(anyCollection())).willReturn(Map.of("gone", field("gone", VisaFieldType.TEXT, false),
                 "oldfile", field("oldfile", VisaFieldType.FILE, false)));
