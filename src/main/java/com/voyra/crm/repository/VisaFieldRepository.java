@@ -18,6 +18,9 @@ public interface VisaFieldRepository extends JpaRepository<VisaField, String> {
 
     List<VisaField> findByActiveTrueOrderByScopeAscCountryAscSortOrderAsc();
 
+    /** Active Date fields marked "Remind a day before" (only a Date field can be). */
+    List<VisaField> findByActiveTrueAndRemindBeforeTrue();
+
     /** Every field of one scope and country, active or removed (removed ones can be restored by label). */
     @Query("SELECT f FROM VisaField f WHERE f.scope = :scope AND lower(coalesce(f.country, '')) = lower(coalesce(:country, ''))"
             + " ORDER BY f.sortOrder")

@@ -55,6 +55,20 @@ public final class VisaSpecifications {
         };
     }
 
+    /**
+     * Cases (not rejected; an agent's own when {@code agentId} is set) holding a value between {@code from} and
+     * {@code to} (ISO dates, inclusive) in any of these Date fields.
+     */
+    public static Specification<Visa> anyDateBetween(List<String> fieldIds, String from, String to, String agentId) {
+        return (root, query, cb) -> {
+            List<Predicate> and = new ArrayList<>();
+            and.add(cb.notEqual(root.get("status"), com.voyra.crm.enums.VisaStatus.REJECTED));
+            if (agentId != null) and.add(cb.equal(root.get("agentId"), agentId));
+            and.add(cb.or(fieldIds.stream().map(id -> cb.between(fieldValue(root, cb, id), from, to)).toArray(Predicate[]::new)));
+            return cb.and(and.toArray(Predicate[]::new));
+        };
+    }
+
     /** Orders by one configured field's value, empty values last either way, then newest case first. */
     public static Specification<Visa> sortedByField(VisaField field, boolean ascending) {
         return (root, query, cb) -> {

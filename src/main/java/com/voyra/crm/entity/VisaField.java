@@ -58,6 +58,10 @@ public class VisaField {
     @Column(name = "mandatory", nullable = false)
     private boolean mandatory;
 
+    /** Date fields only: cases with this date today or tomorrow show on the dashboard. */
+    @Column(name = "remind_before", nullable = false)
+    private boolean remindBefore;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 

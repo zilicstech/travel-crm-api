@@ -121,4 +121,13 @@ class VisaSpecificationsTest {
         VisaSpecifications.sortedByField(fields.get("med"), true).toPredicate(rec.root(), rec.query, rec.cb);
         assertThat(rec.calls().subList(before, rec.calls().size())).noneMatch(c -> c.startsWith("query.orderBy"));
     }
+
+    @Test
+    void remindersMatchAnyDateFieldInTheWindowLeavingOutRejectedCases() {
+        String v = "function(jsonb_extract_path_text, String, root.fieldValues, literal(%s))";
+        assertThat(build(VisaSpecifications.anyDateBetween(List.of("fp", "a2a"), "2026-12-12", "2026-12-13", "A1")))
+                .isEqualTo("and(notEqual(root.status, REJECTED), equal(root.agentId, A1), or(between(" + v.formatted("fp")
+                        + ", 2026-12-12, 2026-12-13), between(" + v.formatted("a2a") + ", 2026-12-12, 2026-12-13)))");
+        assertThat(build(VisaSpecifications.anyDateBetween(List.of("fp"), "a", "b", null))).doesNotContain("agentId");
+    }
 }

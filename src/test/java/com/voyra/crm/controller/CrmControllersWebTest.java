@@ -84,6 +84,7 @@ class CrmControllersWebTest {
     @MockBean private CalendarService calendarService;
     @MockBean private VisaService visaService;
     @MockBean private com.voyra.crm.service.VisaExportService visaExportService;
+    @MockBean private com.voyra.crm.service.VisaReminderService visaReminderService;
     @MockBean private ShiftHandoverService shiftHandoverService;
 
     @Test

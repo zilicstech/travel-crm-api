@@ -46,4 +46,7 @@ public class VisaFieldRequest {
 
     @Schema(description = "Must be filled when an application is opened", example = "true")
     private boolean mandatory;
+
+    @Schema(description = "Date fields only: cases with this date today or tomorrow show on the dashboard", example = "true")
+    private boolean remindBefore;
 }

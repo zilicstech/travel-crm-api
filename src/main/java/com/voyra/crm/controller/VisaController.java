@@ -52,6 +52,7 @@ public class VisaController {
 
     private final VisaService visaService;
     private final com.voyra.crm.service.VisaExportService visaExportService;
+    private final com.voyra.crm.service.VisaReminderService visaReminderService;
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Open a new visa case (no files)", description = "Kept for old clients; File fields need the multipart form.")
@@ -173,6 +174,14 @@ public class VisaController {
     public ResponseEntity<VisaResponse> updateChecklist(@PathVariable String id,
                                                          @Valid @RequestBody VisaChecklistUpdateRequest request) {
         return ResponseEntity.ok(visaService.updateChecklist(id, request));
+    }
+
+    @GetMapping("/reminders")
+    @Operation(summary = "Visa reminders for the dashboard",
+            description = "Cases whose Date field marked Remind a day before is today or tomorrow (India), soonest first; "
+                    + "an agent sees only their own cases, rejected cases are left out.")
+    public ResponseEntity<java.util.List<com.voyra.crm.dto.VisaReminderResponse>> reminders() {
+        return ResponseEntity.ok(visaReminderService.due());
     }
 
     @GetMapping("/dashboard-summary")

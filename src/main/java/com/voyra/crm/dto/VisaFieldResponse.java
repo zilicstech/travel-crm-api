@@ -46,4 +46,7 @@ public class VisaFieldResponse {
 
     @Schema(description = "False once removed; a removed field's values still show on old applications", example = "true")
     private boolean active;
+
+    @Schema(description = "Date field shown on the dashboard the day before and on the day", example = "false")
+    private boolean remindBefore;
 }

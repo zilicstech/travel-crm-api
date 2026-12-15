@@ -350,4 +350,33 @@ class VisaFieldServiceTest {
         assertThat(service.byIds(List.of("c"))).isEqualTo(Map.of("c", common));
         assertThat(service.byIds(Collections.emptyList())).isEmpty();
     }
+
+    @Test
+    void onlyADateFieldRemindsAndTheSwitchIsSavedRestoredAndAudited() {
+        VisaFieldResponse made = service.create(VisaFieldRequest.builder().scope(VisaFieldScope.COUNTRY).country("UAE")
+                .label("Fingerprint").type(VisaFieldType.DATE).remindBefore(true).build());
+        assertThat(made.isRemindBefore()).isTrue();
+        assertThat(service.create(req(VisaFieldScope.COUNTRY, "UAE", "Plain", VisaFieldType.DATE, null)).isRemindBefore()).isFalse();
+        assertThatThrownBy(() -> service.create(VisaFieldRequest.builder().scope(VisaFieldScope.COMMON).label("Note")
+                .type(VisaFieldType.TEXT).remindBefore(true).build()))
+                .isInstanceOfSatisfying(FieldValidationException.class, e -> {
+                    assertThat(e.getField()).isEqualTo("remindBefore");
+                    assertThat(e.getMessage()).isEqualTo("Only a Date field can remind");
+                });
+
+        VisaField removed = field("old", VisaFieldScope.COUNTRY, "UAE", "A2A date", VisaFieldType.DATE, false, 1);
+        group.add(removed);
+        assertThat(service.create(VisaFieldRequest.builder().scope(VisaFieldScope.COUNTRY).country("UAE").label("A2A date")
+                .type(VisaFieldType.DATE).remindBefore(true).build()).isRemindBefore()).isTrue();
+
+        VisaField f = field("d", VisaFieldScope.COUNTRY, "UAE", "Medical date", VisaFieldType.DATE, true, 2);
+        group.add(f);
+        given(repository.findById("d")).willReturn(Optional.of(f));
+        service.update("d", VisaFieldRequest.builder().scope(VisaFieldScope.COUNTRY).country("UAE").label("Medical date")
+                .type(VisaFieldType.DATE).remindBefore(true).build());
+        assertThat(f.isRemindBefore()).isTrue();
+        ArgumentCaptor<List<com.voyra.crm.dto.AuditChange>> changes = ArgumentCaptor.forClass(List.class);
+        verify(auditService).recordUpdate(eq(AuditEntityType.VISA_FIELD), eq("d"), eq("Medical date"), changes.capture());
+        assertThat(changes.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField).containsExactly("remindBefore");
+    }
 }

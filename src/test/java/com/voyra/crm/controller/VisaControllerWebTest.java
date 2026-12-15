@@ -49,6 +49,7 @@ class VisaControllerWebTest {
     @Autowired private MockMvc mvc;
     @MockBean private VisaService service;
     @MockBean private com.voyra.crm.service.VisaExportService exportService;
+    @MockBean private com.voyra.crm.service.VisaReminderService reminderService;
 
     @Test
     void theSheetSearchesWithFieldFiltersAndThePlainListStays() throws Exception {
@@ -130,5 +131,17 @@ class VisaControllerWebTest {
         mvc.perform(get("/api/visas/V1/files/f9").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
         mvc.perform(json(patch("/api/visas/V1/values"), "{\"version\":1}").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void remindersListForOwnerAndAgentButNotTheAccountant() throws Exception {
+        given(reminderService.due()).willReturn(java.util.List.of(com.voyra.crm.dto.VisaReminderResponse.builder()
+                .visaId("V1").caseNo(4L).fieldLabel("Fingerprint").date(java.time.LocalDate.of(2026, 12, 13)).build()));
+        mvc.perform(get("/api/visas/reminders").with(as(UserType.AGENT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fieldLabel").value("Fingerprint"))
+                .andExpect(jsonPath("$[0].date").value("2026-12-13"));
+        mvc.perform(get("/api/visas/reminders").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
+        mvc.perform(get("/api/visas/reminders").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
     }
 }

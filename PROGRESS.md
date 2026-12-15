@@ -718,22 +718,18 @@ and selling price that replace the old fare (option B; option A, a separate char
 ordinary voucher edit, so the supplier bill, booking money, boarding passes and audit follow, and records a
 `TICKET_REISSUED` activity line with old and new. Refused once invoiced or on a draft invoice (409 `ALREADY_INVOICED`), on a
 Voyra booking or one not confirmed (409 `NOT_REISSUABLE`), and on an approved supplier bill. No migration. Same day: the
-Cancellations rows carry `passengers`, and the voucher form shows its Note again. Next tenant migration is V16.
+Cancellations rows carry `passengers`, and the voucher form shows its Note again. Next tenant migration is V17.
 
-## Visa types and visa reminders 2026-12-12 (client request)
+## Visa reminders 2026-12-12 (client request), on top of the visa types of 2026-12-14
 
-Tenant `V15__visa_field_types_and_reminders.sql` (`visa_field.visa_types text[]`, `visa_field.remind_before boolean`).
-A country field may name the visa types that ask it (`VisaFieldRequest.visaTypes`, country fields only, 1-50 characters each,
-at most 20, unique ignoring case; empty = every type). `VisaFieldService.activeFor(country, visaType)` drops the fields of
-other types, and Open Case, the values edit, file upload and the detail's removed fields use it, so a case is never asked (or
-allowed to hold) a field of another visa type; the sheet still shows every country field as a column, greyed out on rows of
-other types. The visa types the fields name become the Visa type dropdown on New Application (plus Other, free text). A Date
-field may be marked `remindBefore` (Date only, else 400 "Only a Date field can remind"): `GET /api/visas/reminders`
-(`VisaReminderService`, owner and agent, agent's own cases, rejected cases left out) lists every case whose value is today or
-tomorrow (India), one row per case and field, with traveller, client (shown as the account), passport, visa type and case
-no.; the owner and agent dashboards show them in a Visa reminders card and the owner's home strip counts them. The client's
-UAE status steps, Fingerprint Appointment, Emirates ID select and A2A / B2B details are set up in Settings › Visa
-configuration (no seed). Next tenant migration is V16.
+Visa types per field are Nitin's tenant `V15__visa_types.sql` (`visa_type`, `visa_field.visa_types`, `VisaTypeService`,
+`VisaFieldService.activeFor(country, visaType)` / `matchesVisaType`). On top of it, tenant `V16__visa_field_reminders.sql`
+adds `visa_field.remind_before`: a Date field may be marked "Remind a day before" (`VisaFieldRequest.remindBefore`, Date only,
+else 400 "Only a Date field can remind"; audited). `GET /api/visas/reminders` (`VisaReminderService`, owner and agent, an
+agent's own cases, rejected cases left out) lists every case whose value is today or tomorrow (India), one row per case and
+field the case still asks (its country and visa type, `matchesVisaType`), with traveller, client (the account), passport,
+visa type and case no.; the dashboards show them in a Visa reminders card and the owner's home strip counts them. The
+client's UAE steps, fingerprint appointment and A2A / B2B details are configured in Settings (nothing seeded).
 
 ## Visa status set by hand 2026-11-27 (owner ruling)
 

@@ -95,6 +95,7 @@ public class VisaFieldService {
         String label = request.getLabel().trim();
         List<String> options = optionsOf(request.getType(), request.getOptions());
         List<String> visaTypes = visaTypesOf(request.getScope(), country, request.getVisaTypes(), List.of());
+        boolean remind = remindOf(request.getType(), request.isRemindBefore());
         List<VisaField> group = repository.findInGroup(request.getScope(), country);
         rejectTakenLabel(group, label, null);
         if (group.stream().filter(VisaField::isActive).count() >= MAX_FIELDS) {
@@ -113,6 +114,7 @@ public class VisaFieldService {
             removed.setOptions(options);
             removed.setVisaTypes(visaTypes);
             removed.setMandatory(request.isMandatory());
+            removed.setRemindBefore(remind);
             removed.setSortOrder(next);
             removed.setUpdatedAt(now);
             removed.setUpdatedBy(by);
@@ -125,7 +127,7 @@ public class VisaFieldService {
                 .id(UniqueIdResolver.resolve(repository::existsById))
                 .scope(request.getScope()).country(country).label(label).type(request.getType())
                 .options(options).visaTypes(visaTypes)
-                .mandatory(request.isMandatory()).sortOrder(next).active(true)
+                .mandatory(request.isMandatory()).remindBefore(remind).sortOrder(next).active(true)
                 .createdAt(now).createdBy(by)
                 .build());
         auditService.recordCreate(AuditEntityType.VISA_FIELD, field.getId(), label);
@@ -148,6 +150,7 @@ public class VisaFieldService {
         List<String> options = optionsOf(field.getType(), request.getOptions());
         List<String> beforeTypes = field.getVisaTypes() == null ? List.of() : field.getVisaTypes();
         List<String> visaTypes = visaTypesOf(field.getScope(), field.getCountry(), request.getVisaTypes(), beforeTypes);
+        boolean remind = remindOf(field.getType(), request.isRemindBefore());
         rejectTakenLabel(repository.findInGroup(field.getScope(), field.getCountry()), label, id);
 
         List<AuditChange> changes = new ArrayList<>();
@@ -166,10 +169,14 @@ public class VisaFieldService {
         if (!beforeTypes.equals(afterTypes)) {
             changes.add(change("visaTypes", String.join(", ", beforeTypes), String.join(", ", afterTypes)));
         }
+        if (remind != field.isRemindBefore()) {
+            changes.add(change("remindBefore", field.isRemindBefore(), remind));
+        }
         field.setLabel(label);
         field.setMandatory(request.isMandatory());
         field.setOptions(options);
         field.setVisaTypes(visaTypes);
+        field.setRemindBefore(remind);
         field.setUpdatedAt(LocalDateTime.now());
         field.setUpdatedBy(SecurityContextUtil.getCurrentUserId().orElse(null));
         repository.save(field);
@@ -289,6 +296,13 @@ public class VisaFieldService {
         return new ArrayList<>(options);
     }
 
+    private static boolean remindOf(VisaFieldType type, boolean remind) {
+        if (remind && type != VisaFieldType.DATE) {
+            throw new FieldValidationException("remindBefore", "Only a Date field can remind");
+        }
+        return remind;
+    }
+
     private static void rejectTakenLabel(List<VisaField> group, String label, String exceptId) {
         boolean taken = group.stream().anyMatch(f -> f.isActive() && !f.getId().equals(exceptId) && sameLabel(f, label));
         if (taken) {
@@ -313,7 +327,7 @@ public class VisaFieldService {
                 .id(f.getId()).scope(f.getScope()).country(f.getCountry()).label(f.getLabel()).type(f.getType())
                 .options(f.getOptions() == null ? List.of() : f.getOptions())
                 .visaTypes(f.getVisaTypes() == null ? List.of() : f.getVisaTypes())
-                .mandatory(f.isMandatory()).sortOrder(f.getSortOrder()).active(f.isActive())
+                .mandatory(f.isMandatory()).remindBefore(f.isRemindBefore()).sortOrder(f.getSortOrder()).active(f.isActive())
                 .build();
     }
 }
