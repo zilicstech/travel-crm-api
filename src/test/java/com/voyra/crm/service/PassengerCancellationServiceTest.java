@@ -219,4 +219,17 @@ class PassengerCancellationServiceTest {
         ticket.setSellingPrice(null);
         assertThatThrownBy(() -> service.cancelPassengers("B1", request("M1"))).hasMessage("The share can't be more than the ticket's price");
     }
+
+    @Test
+    void theTicketPickedOnScreenIsTheOneCancelledEvenWhenAnEarlierTicketNamesTheSameTravellers() {
+        BookingDocument earlier = BookingDocument.builder().id("D2").bookingId("B1").docType(BookingDocumentType.E_TICKET).referenceNumber("PNR2")
+                .netCost(d("23000")).sellingPrice(d("25500")).vendorId("V1")
+                .travellers(new ArrayList<>(List.of(t("M1", "Asha"), t("M2", "Ravi"), t("M3", "Mira")))).build();
+        given(documentRepository.findByBookingIdOrderBySortOrderAsc("B1")).willReturn(List.of(earlier, ticket));
+        PassengerCancelRequest onD1 = request("M1");
+        onD1.setDocumentId("D1");
+        service.cancelPassengers("B1", onD1);
+        verify(documentService).updateDocument(eq("B1"), eq("D1"), any());
+        verify(documentService, never()).updateDocument(eq("B1"), eq("D2"), any());
+    }
 }

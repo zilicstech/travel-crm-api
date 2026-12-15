@@ -42,6 +42,7 @@ public class TicketReissueService {
     private final BookingDocumentService documentService;
     private final BookingDocumentRepository documentRepository;
     private final BookingActivityService activityService;
+    private final com.voyra.crm.repository.BookingRepository bookingRepository;
 
     @Transactional
     public BookingDocumentResponse reissue(String bookingId, String documentId, TicketReissueRequest request) {
@@ -52,13 +53,17 @@ public class TicketReissueService {
                     "Only a confirmed flight you logged can be reissued; a Voyra booking is changed through Voyra", Map.of());
         }
         BookingDocument ticket = documentRepository.findByIdAndBookingId(documentId, bookingId)
-                .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
+                .orElseThrow(() -> new com.voyra.crm.exception.NotFoundException("Voucher not found: " + documentId));
         if (ticket.getDocType() != BookingDocumentType.E_TICKET) {
             throw new IllegalArgumentException("Only an e-ticket can be reissued");
         }
-        if (bookingService.invoiced(bookingId).covers(ticket) || bookingService.draftVoucherIds(bookingId).contains(documentId)) {
+        if (bookingService.invoiced(bookingId).covers(ticket)) {
             throw new BookingConflictException("ALREADY_INVOICED",
                     "This ticket is invoiced - reissue it after Accounts raises a credit note", Map.of());
+        }
+        if (bookingService.draftVoucherIds(bookingId).contains(documentId)) {
+            throw new BookingConflictException("ON_DRAFT_INVOICE",
+                    "This ticket is on a draft invoice - delete that draft first to reissue it", Map.of());
         }
         List<VoucherLeg> old = ticket.getLegs() == null ? List.of() : ticket.getLegs();
         List<VoucherLeg> legs = request.getLegs();
@@ -104,6 +109,7 @@ public class TicketReissueService {
         BigDecimal oldPurchase = nz(ticket.getNetCost());
         BigDecimal oldSelling = nz(ticket.getSellingPrice());
         BookingDocumentResponse saved = documentService.updateDocument(bookingId, documentId, edit);
+        moveBookingDates(bookingId, old, legs, oldPnr);
 
         activityService.record(bookingId, "TICKET_REISSUED", "Reissued ticket " + Objects.toString(oldPnr, "") + ": " + String.join(", ", moved)
                 + (Objects.equals(oldPnr, newPnr) ? "" : "; PNR " + oldPnr + " → " + newPnr)
@@ -112,6 +118,39 @@ public class TicketReissueService {
                 + (blank(request.getReason()) ? "" : " (" + request.getReason().trim() + ")"));
         log.info("Ticket reissued: bookingId={}, documentId={}, flightsMoved={}", bookingId, documentId, moved.size());
         return saved;
+    }
+
+    /**
+     * The booking's own travel and return dates follow the ticket when they were its old ones (boarding passes, the list
+     * and Cancellations read them), and History records the new dates beside the money the voucher edit audits.
+     */
+    private void moveBookingDates(String bookingId, List<VoucherLeg> old, List<VoucherLeg> legs, String pnr) {
+        Booking booking = bookingRepository.findById(bookingId).orElseThrow();
+        List<com.voyra.crm.dto.AuditChange> changes = new ArrayList<>();
+        changes.add(com.voyra.crm.dto.AuditChange.builder().field("Voucher " + Objects.toString(pnr, "") + ": travel dates")
+                .oldValue(String.join(", ", old.stream().map(TicketReissueService::day).toList()))
+                .newValue(String.join(", ", legs.stream().map(TicketReissueService::day).toList())).build());
+        for (int i = 0; i < old.size(); i++) {
+            java.time.LocalDate was = old.get(i).getTravelDate();
+            java.time.LocalDate now = legs.get(i).getTravelDate();
+            if (was == null || was.equals(now)) {
+                continue;
+            }
+            if (!Boolean.TRUE.equals(old.get(i).getReturnFlight()) && was.equals(booking.getJourneyDate())) {
+                changes.add(dateChange("journeyDate", booking.getJourneyDate(), now));
+                booking.setJourneyDate(now);
+                booking.setDepartureDate(now);
+            } else if (was.equals(booking.getReturnDate())) {
+                changes.add(dateChange("returnDate", booking.getReturnDate(), now));
+                booking.setReturnDate(now);
+            }
+        }
+        bookingRepository.save(booking);
+        bookingService.auditVoucher(booking, changes);
+    }
+
+    private static com.voyra.crm.dto.AuditChange dateChange(String field, java.time.LocalDate from, java.time.LocalDate to) {
+        return com.voyra.crm.dto.AuditChange.builder().field(field).oldValue(String.valueOf(from)).newValue(String.valueOf(to)).build();
     }
 
     private static boolean sameRoute(List<VoucherLeg> old, List<VoucherLeg> legs) {

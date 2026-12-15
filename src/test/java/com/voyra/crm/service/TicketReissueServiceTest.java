@@ -47,6 +47,7 @@ class TicketReissueServiceTest {
     @Mock private BookingDocumentService documentService;
     @Mock private BookingDocumentRepository documentRepository;
     @Mock private BookingActivityService activityService;
+    @Mock private com.voyra.crm.repository.BookingRepository bookingRepository;
     @InjectMocks private TicketReissueService service;
 
     private static final LocalDate JAN12 = LocalDate.of(2027, 1, 12);
@@ -69,7 +70,8 @@ class TicketReissueServiceTest {
 
     @BeforeEach
     void setUp() {
-        booking = Booking.builder().id("B1").type(BookingType.FLIGHT).bookingStatus(BookingStatus.CONFIRMED).build();
+        booking = Booking.builder().id("B1").type(BookingType.FLIGHT).bookingStatus(BookingStatus.CONFIRMED)
+                .journeyDate(JAN12).departureDate(JAN12).returnDate(LocalDate.of(2027, 1, 18)).build();
         VoucherLeg back = leg("DXB", "DEL", LocalDate.of(2027, 1, 18));
         back.setReturnFlight(true);
         ticket = BookingDocument.builder().id("D1").bookingId("B1").docType(BookingDocumentType.E_TICKET).referenceNumber("ABC123")
@@ -77,6 +79,7 @@ class TicketReissueServiceTest {
                 .travellers(new ArrayList<>(List.of(VoucherTraveller.builder().memberId("M1").name("Asha").cancelled(true).build())))
                 .legs(List.of(leg("DEL", "DXB", JAN12), back)).build();
         given(bookingService.lockForVoucher("B1")).willReturn(booking);
+        given(bookingRepository.findById("B1")).willReturn(Optional.of(booking));
         given(bookingService.invoiced("B1")).willReturn(new InvoiceLineSource.Invoiced(BigDecimal.ZERO, Set.of(), null));
         given(bookingService.draftVoucherIds("B1")).willReturn(Set.of());
         given(documentRepository.findByIdAndBookingId("D1", "B1")).willReturn(Optional.of(ticket));
@@ -110,6 +113,17 @@ class TicketReissueServiceTest {
         assertThat(edit.getLegs().get(1).getReturnFlight()).isTrue();
         verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB 12 Jan → 20 Jan; PNR ABC123 → XYZ789; "
                 + "purchase ₹10,000.00 → ₹12,500.00; selling ₹11,000.00 → ₹14,000.00 (Client moved the trip)");
+        // the booking's own travel date follows (boarding passes, the list and Cancellations read it); History says so
+        assertThat(booking.getJourneyDate()).isEqualTo(JAN20);
+        assertThat(booking.getDepartureDate()).isEqualTo(JAN20);
+        assertThat(booking.getReturnDate()).isEqualTo(LocalDate.of(2027, 1, 18));
+        verify(bookingRepository).save(booking);
+        ArgumentCaptor<List<com.voyra.crm.dto.AuditChange>> audit = ArgumentCaptor.forClass(List.class);
+        verify(bookingService).auditVoucher(eq(booking), audit.capture());
+        assertThat(audit.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField, com.voyra.crm.dto.AuditChange::getOldValue,
+                com.voyra.crm.dto.AuditChange::getNewValue).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Voucher ABC123: travel dates", "12 Jan, 18 Jan", "20 Jan, 18 Jan"),
+                org.assertj.core.groups.Tuple.tuple("journeyDate", "2027-01-12", "2027-01-20"));
     }
 
     @Test
@@ -129,6 +143,8 @@ class TicketReissueServiceTest {
         assertThat(edit.getVendorId()).isEqualTo("V1");
         verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB 12 Jan → 20 Jan, DXB → DEL 18 Jan → 20 Jan; "
                 + "purchase ₹0.00 → ₹11,375.00; selling ₹0.00 → ₹12,000.00");
+        assertThat(booking.getJourneyDate()).isEqualTo(JAN20);
+        assertThat(booking.getReturnDate()).isEqualTo(JAN20);
     }
 
     @Test
@@ -169,7 +185,7 @@ class TicketReissueServiceTest {
         assertRefused("ALREADY_INVOICED");
         given(bookingService.invoiced("B1")).willReturn(new InvoiceLineSource.Invoiced(BigDecimal.ZERO, Set.of(), null));
         given(bookingService.draftVoucherIds("B1")).willReturn(Set.of("D1"));
-        assertRefused("ALREADY_INVOICED");
+        assertRefused("ON_DRAFT_INVOICE");
     }
 
     private void assertRefused(String code) {
@@ -182,7 +198,7 @@ class TicketReissueServiceTest {
     void theRouteDatesAndPricesAreChecked() {
         given(documentRepository.findByIdAndBookingId("D9", "B1")).willReturn(Optional.empty());
         assertThatThrownBy(() -> service.reissue("B1", "D9", request(leg("DEL", "DXB", JAN20)).build()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Document not found: D9");
+                .isInstanceOf(com.voyra.crm.exception.NotFoundException.class).hasMessage("Voucher not found: D9");
         given(documentRepository.findByIdAndBookingId("D2", "B1")).willReturn(Optional.of(
                 BookingDocument.builder().id("D2").docType(BookingDocumentType.ANCILLARY).build()));
         assertBad("D2", request(leg("DEL", "DXB", JAN20)), "Only an e-ticket can be reissued");
@@ -208,5 +224,19 @@ class TicketReissueServiceTest {
     private void assertBad(String documentId, TicketReissueRequest.TicketReissueRequestBuilder request, String message) {
         assertThatThrownBy(() -> service.reissue("B1", documentId, request.build()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+    }
+
+    @Test
+    void bookingDatesMoveOnlyWhenTheyWereTheTicketsOldOnes() {
+        // a connecting ticket whose last flight is the booking's return date, without the return flag
+        VoucherLeg first = leg("DEL", "BOM", JAN12);
+        VoucherLeg last = leg("BOM", "DXB", LocalDate.of(2027, 1, 18));
+        VoucherLeg flaggedBack = leg("DXB", "DEL", LocalDate.of(2027, 1, 25));
+        flaggedBack.setReturnFlight(true);
+        ticket.setLegs(List.of(first, last, flaggedBack));
+        booking.setJourneyDate(LocalDate.of(2027, 1, 1));
+        service.reissue("B1", "D1", request(leg("DEL", "BOM", JAN20), leg("BOM", "DXB", JAN20), leg("DXB", "DEL", LocalDate.of(2027, 1, 26))).build());
+        assertThat(booking.getJourneyDate()).isEqualTo(LocalDate.of(2027, 1, 1)); // not the ticket's old date: left alone
+        assertThat(booking.getReturnDate()).isEqualTo(JAN20);
     }
 }

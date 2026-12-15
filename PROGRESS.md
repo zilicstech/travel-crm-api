@@ -716,7 +716,7 @@ the accountant remark straight in the bookings list (existing endpoint).
 gets new dates (same route; flight no., times and cabin may change), an optional new PNR and supplier, and a new purchase
 and selling price that replace the old fare (option B; option A, a separate charge line, was not taken). It runs the
 ordinary voucher edit, so the supplier bill, booking money, boarding passes and audit follow, and records a
-`TICKET_REISSUED` activity line with old and new. Refused once invoiced or on a draft invoice (409 `ALREADY_INVOICED`), on a
+`TICKET_REISSUED` activity line with old and new; the booking's own travel and return dates follow when they were the ticket's old ones, and History records the new dates. Refused once invoiced (409 `ALREADY_INVOICED`) or on a draft invoice (409 `ON_DRAFT_INVOICE`), at a price of 0, on a
 Voyra booking or one not confirmed (409 `NOT_REISSUABLE`), and on an approved supplier bill. No migration. Same day: the
 Cancellations rows carry `passengers`, and the voucher form shows its Note again. Next tenant migration is V17.
 

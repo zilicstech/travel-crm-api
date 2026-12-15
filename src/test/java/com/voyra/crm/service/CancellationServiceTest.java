@@ -77,6 +77,7 @@ class CancellationServiceTest {
 
     @Mock private BookingRepository bookingRepository;
     @Mock private com.voyra.crm.repository.BookingDocumentRepository documentRepository;
+    @Mock private com.voyra.crm.repository.BookingPassengerRepository passengerRepository;
     @Mock private CancellationFollowUpRepository followUpRepository;
     @Mock private PlatformCancelRequestRepository requestRepository;
     @Mock private PlatformCancelRequestService requestService;
@@ -215,13 +216,17 @@ class CancellationServiceTest {
                 BookingDocument.builder().bookingId("B1").docType(BookingDocumentType.OTHER).referenceNumber("X").issuedDate(TODAY.minusDays(3))
                         .travellers(List.of(pax("Ravi"), pax(null))).build(),
                 BookingDocument.builder().bookingId("B1").docType(BookingDocumentType.E_TICKET).referenceNumber("PNR1").issuedDate(TODAY.minusDays(5))
-                        .travellers(List.of(pax("Meera"), pax("Ravi")))
+                        .travellers(List.of(pax("Meera").toBuilder().cancelled(true).build(), pax("Ravi")))
                         .legs(List.of(leg("DEL", "BOM", 1), leg("BOM", "DXB", 1))).build(),
                 BookingDocument.builder().bookingId("B3").docType(BookingDocumentType.E_TICKET).legs(List.of()).build(),
                 BookingDocument.builder().bookingId("B4").docType(BookingDocumentType.E_TICKET).build(),
                 BookingDocument.builder().bookingId("B5").docType(BookingDocumentType.E_TICKET).referenceNumber("RT9")
                         .legs(List.of(leg("DEL", "BOM", 1), leg("BOM", "DXB", 1), leg("DXB", "BOM", 6), leg("BOM", "DEL", 6))).build()));
 
+        when(passengerRepository.findByBookingIdInOrderBySortOrderAsc(List.of("B1", "B2", "B3", "B4", "B5", "B6", "B7"))).thenReturn(List.of(
+                com.voyra.crm.entity.BookingPassenger.builder().bookingId("B2").passengerName("Guest One").build(),
+                com.voyra.crm.entity.BookingPassenger.builder().bookingId("B2").passengerName(null).build(),
+                com.voyra.crm.entity.BookingPassenger.builder().bookingId("B1").passengerName("Not used").build()));
         List<CancellationRowResponse> rows = service.list(CancellationService.View.ALL, null, null, PageRequest.of(0, 20)).getContent();
 
         assertThat(rows).extracting(CancellationRowResponse::getSector)
@@ -229,8 +234,10 @@ class CancellationServiceTest {
         assertThat(rows).extracting(CancellationRowResponse::getPnr).containsExactly("X", "NH282", null, null, "RT9", null, null);
         assertThat(rows.get(0).getIssuedOn()).isEqualTo(TODAY.minusDays(5));
         assertThat(rows.get(0).getVendorName()).isEqualTo("My Partner MMT");
-        assertThat(rows.get(0).getPassengers()).containsExactly("Ravi", "Meera");
-        assertThat(rows.get(1).getPassengers()).isEmpty();
+        assertThat(rows.get(0).getPassengers()).containsExactly("Ravi", "Meera (cancelled)");
+        // a booking whose vouchers name nobody (a Voyra hotel) shows the booking's own passengers
+        assertThat(rows.get(1).getPassengers()).containsExactly("Guest One");
+        assertThat(rows.get(2).getPassengers()).isEmpty();
         assertThat(rows.get(0).getCancelledAt()).isEqualTo(LocalDateTime.of(2026, 11, 26, 9, 0));
         assertThat(rows.get(1).getCancelledAt()).isNull();
     }

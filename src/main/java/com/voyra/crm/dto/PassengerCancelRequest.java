@@ -46,6 +46,9 @@ public class PassengerCancelRequest {
     @Schema(description = "Kept by the agency, no GST (owner ruling 2026-11-27)", example = "500.00")
     private BigDecimal agencyFee;
 
+    @Schema(description = "The e-ticket to cancel them on; without it, the first e-ticket holding every one of them", example = "d1")
+    private String documentId;
+
     @Size(max = 300, message = "Write at most 300 characters")
     @Schema(example = "Client's mother is unwell")
     private String reason;

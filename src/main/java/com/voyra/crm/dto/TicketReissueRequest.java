@@ -31,12 +31,12 @@ public class TicketReissueRequest {
     private String referenceNumber;
 
     @NotNull(message = "Enter the new purchase price")
-    @DecimalMin(value = "0", message = "Purchase price can't be negative")
+    @DecimalMin(value = "0", inclusive = false, message = "Purchase price must be more than 0")
     @Schema(description = "The new purchase price, in the ticket's purchase currency", example = "12500")
     private BigDecimal purchasePrice;
 
     @NotNull(message = "Enter the new selling price")
-    @DecimalMin(value = "0", message = "Selling price can't be negative")
+    @DecimalMin(value = "0", inclusive = false, message = "Selling price must be more than 0")
     @Schema(description = "The new selling price, in the base currency", example = "14000")
     private BigDecimal sellingPrice;
 

@@ -73,6 +73,7 @@ public class CancellationService {
 
     private final BookingRepository bookingRepository;
     private final com.voyra.crm.repository.BookingDocumentRepository documentRepository;
+    private final com.voyra.crm.repository.BookingPassengerRepository passengerRepository;
     private final CancellationFollowUpRepository followUpRepository;
     private final PlatformCancelRequestRepository requestRepository;
     private final PlatformCancelRequestService requestService;
@@ -119,7 +120,8 @@ public class CancellationService {
         List<CancelRequestResponse> requests = b.getPlatformBookingId() == null ? List.of() : requestService.listForCrmBooking(b.getPlatformBookingId());
         CancelRequestStatus newest = requests.isEmpty() ? null : requests.get(requests.size() - 1).status();
         return CancellationDetailResponse.builder()
-                .row(row(b, newest, followUps, documentRepository.findByBookingIdOrderBySortOrderAsc(bookingId), today()))
+                .row(withPassengers(row(b, newest, followUps, documentRepository.findByBookingIdOrderBySortOrderAsc(bookingId), today()),
+                        passengerRepository.findByBookingIdOrderBySortOrderAsc(bookingId)))
                 .followUps(followUps.stream().map(CancellationService::view).toList())
                 .voyraRequests(requests)
                 .activity(activityService.list(bookingId))
@@ -235,10 +237,22 @@ public class CancellationService {
                         .collect(Collectors.toMap(PlatformCancelRequest::getPlatformBookingId, PlatformCancelRequest::getStatus, (a, b) -> b));
         Map<String, List<BookingDocument>> documents = ids.isEmpty() ? Map.of()
                 : documentRepository.findByBookingIdInOrderBySortOrderAsc(ids).stream().collect(Collectors.groupingBy(BookingDocument::getBookingId));
+        Map<String, List<com.voyra.crm.entity.BookingPassenger>> pax = ids.isEmpty() ? Map.of()
+                : passengerRepository.findByBookingIdInOrderBySortOrderAsc(ids).stream()
+                        .collect(Collectors.groupingBy(com.voyra.crm.entity.BookingPassenger::getBookingId));
         return bookings.stream()
-                .map(b -> row(b, b.getPlatformBookingId() == null ? null : newest.get(b.getPlatformBookingId()),
-                        followUps.getOrDefault(b.getId(), List.of()), documents.getOrDefault(b.getId(), List.of()), today))
+                .map(b -> withPassengers(row(b, b.getPlatformBookingId() == null ? null : newest.get(b.getPlatformBookingId()),
+                        followUps.getOrDefault(b.getId(), List.of()), documents.getOrDefault(b.getId(), List.of()), today),
+                        pax.getOrDefault(b.getId(), List.of())))
                 .toList();
+    }
+
+    /** A booking whose vouchers name nobody (a Voyra hotel) shows the booking's own passengers. */
+    static CancellationRowResponse withPassengers(CancellationRowResponse row, List<com.voyra.crm.entity.BookingPassenger> pax) {
+        if (row.getPassengers().isEmpty()) {
+            row.setPassengers(pax.stream().map(com.voyra.crm.entity.BookingPassenger::getPassengerName).filter(Objects::nonNull).distinct().toList());
+        }
+        return row;
     }
 
     /** The ticket's route: its first e-ticket's legs (⇄ when it comes back to where it started), else the booking's own. */
@@ -295,7 +309,8 @@ public class CancellationService {
                 .refundProcessedAt(b.getRefundProcessedAt()).refundProcessedBy(b.getRefundProcessedBy())
                 .sector(sector(b, documents)).pnr(pnr(b, documents)).vendorName(b.getSupplier())
                 .passengers(documents.stream().filter(d -> d.getTravellers() != null).flatMap(d -> d.getTravellers().stream())
-                        .map(com.voyra.crm.dto.VoucherTraveller::getName).filter(Objects::nonNull).distinct().toList())
+                        .filter(t -> t.getName() != null)
+                        .map(t -> Boolean.TRUE.equals(t.getCancelled()) ? t.getName() + " (cancelled)" : t.getName()).distinct().toList())
                 .issuedOn(documents.stream().map(BookingDocument::getIssuedDate).filter(Objects::nonNull).min(LocalDate::compareTo).orElse(null))
                 .build();
     }

@@ -202,7 +202,7 @@ class BookingControllersWebTest {
         mvc.perform(json(post(url), "{\"legs\":[],\"purchasePrice\":-1}").with(as(UserType.AGENT)))
                 .andExpect(status().isBadRequest())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.details.errors.legs").value("Give the ticket's flights with their new dates"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.details.errors.purchasePrice").value("Purchase price can't be negative"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.details.errors.purchasePrice").value("Purchase price must be more than 0"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.details.errors.sellingPrice").value("Enter the new selling price"));
     }
 }

@@ -62,6 +62,7 @@ public class PassengerCancellationService {
         Set<String> picked = new HashSet<>(request.getTravellerIds());
         BookingDocument ticket = documentRepository.findByBookingIdOrderBySortOrderAsc(bookingId).stream()
                 .filter(d -> d.getDocType() == BookingDocumentType.E_TICKET && d.getTravellers() != null)
+                .filter(d -> request.getDocumentId() == null || request.getDocumentId().equals(d.getId()))
                 .filter(d -> live(d).containsAll(picked))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Pick travellers still flying on one ticket of this booking"));
