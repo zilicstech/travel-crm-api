@@ -115,8 +115,8 @@ public class PassengerCancellationService {
         return out;
     }
 
-    /** The ticket as it is, at its new cost and price: still bought in its own currency, the markup now a flat base figure. */
-    private static BookingDocumentCreateRequest lowered(BookingDocument d, BigDecimal netCost, BigDecimal price) {
+    /** The ticket as it is, at its new cost and price: still bought in its own currency, the markup now a flat base figure (also the reissue's base edit). */
+    static BookingDocumentCreateRequest lowered(BookingDocument d, BigDecimal netCost, BigDecimal price) {
         BookingDocumentCreateRequest r = new BookingDocumentCreateRequest();
         r.setDocType(d.getDocType());
         r.setReferenceNumber(d.getReferenceNumber());

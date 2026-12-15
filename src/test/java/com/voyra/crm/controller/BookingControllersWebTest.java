@@ -65,6 +65,7 @@ class BookingControllersWebTest {
     @MockBean private BookingCancellationService cancellationService;
     @MockBean private FeedbackLinkService feedbackLinkService;
     @MockBean private BookingDocumentService documentService;
+    @MockBean private com.voyra.crm.service.TicketReissueService ticketReissueService;
 
     @Test
     void agentsCreateUpdateAndDeleteBookings() throws Exception {
@@ -187,5 +188,21 @@ class BookingControllersWebTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF)).andExpect(content().string("t"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"t.pdf\""));
         mvc.perform(get(B + "/B1/documents/D2/file").with(as(UserType.AGENT))).andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM));
+    }
+
+    @Test
+    void aTicketIsReissuedByEveryVoucherRoleAndTheBodyIsChecked() throws Exception {
+        String url = B + "/B1/documents/D1/reissue";
+        String body = "{\"legs\":[{\"from\":\"DEL\",\"to\":\"DXB\",\"travelDate\":\"2027-01-20\"}],\"purchasePrice\":12500,\"sellingPrice\":14000}";
+        for (UserType role : List.of(UserType.AGENCY_OWNER, UserType.AGENT, UserType.ACCOUNTANT)) {
+            mvc.perform(json(post(url), body).with(as(role))).andExpect(status().isOk());
+        }
+        verify(ticketReissueService, org.mockito.Mockito.times(3)).reissue(eq("B1"), eq("D1"),
+                org.mockito.ArgumentMatchers.argThat(r -> r.getLegs().size() == 1 && r.getSellingPrice().intValue() == 14000));
+        mvc.perform(json(post(url), "{\"legs\":[],\"purchasePrice\":-1}").with(as(UserType.AGENT)))
+                .andExpect(status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.details.errors.legs").value("Give the ticket's flights with their new dates"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.details.errors.purchasePrice").value("Purchase price can't be negative"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.details.errors.sellingPrice").value("Enter the new selling price"));
     }
 }

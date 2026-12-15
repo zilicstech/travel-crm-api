@@ -10,7 +10,7 @@ import java.time.LocalDate;
 
 /** One flight of an air ticket voucher; a connecting journey on one PNR has several, in order. */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "One flight leg of an air ticket voucher")

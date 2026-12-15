@@ -87,6 +87,9 @@ public class CancellationRowResponse {
     @Schema(example = "My Partner MMT")
     private String vendorName;
 
+    @Schema(description = "The passengers named on the booking's vouchers, once each in voucher order", example = "[\"Ravi Kumar\", \"Meera Kumar\"]")
+    private java.util.List<String> passengers;
+
     @Schema(description = "When the refund was marked processed; null while it is still to process")
     private LocalDateTime refundProcessedAt;
 

@@ -294,6 +294,8 @@ public class CancellationService {
                 .crossChecked(b.getRefundCheckedAt() != null)
                 .refundProcessedAt(b.getRefundProcessedAt()).refundProcessedBy(b.getRefundProcessedBy())
                 .sector(sector(b, documents)).pnr(pnr(b, documents)).vendorName(b.getSupplier())
+                .passengers(documents.stream().filter(d -> d.getTravellers() != null).flatMap(d -> d.getTravellers().stream())
+                        .map(com.voyra.crm.dto.VoucherTraveller::getName).filter(Objects::nonNull).distinct().toList())
                 .issuedOn(documents.stream().map(BookingDocument::getIssuedDate).filter(Objects::nonNull).min(LocalDate::compareTo).orElse(null))
                 .build();
     }

@@ -212,8 +212,10 @@ class CancellationServiceTest {
         way.setReturnFlight(true);
         when(documentRepository.findByBookingIdInOrderBySortOrderAsc(List.of("B1", "B2", "B3", "B4", "B5", "B6", "B7"))).thenReturn(List.of(
                 BookingDocument.builder().bookingId("B7").docType(BookingDocumentType.E_TICKET).legs(List.of(leg("DEL", "DXB", 1), way)).build(),
-                BookingDocument.builder().bookingId("B1").docType(BookingDocumentType.OTHER).referenceNumber("X").issuedDate(TODAY.minusDays(3)).build(),
+                BookingDocument.builder().bookingId("B1").docType(BookingDocumentType.OTHER).referenceNumber("X").issuedDate(TODAY.minusDays(3))
+                        .travellers(List.of(pax("Ravi"), pax(null))).build(),
                 BookingDocument.builder().bookingId("B1").docType(BookingDocumentType.E_TICKET).referenceNumber("PNR1").issuedDate(TODAY.minusDays(5))
+                        .travellers(List.of(pax("Meera"), pax("Ravi")))
                         .legs(List.of(leg("DEL", "BOM", 1), leg("BOM", "DXB", 1))).build(),
                 BookingDocument.builder().bookingId("B3").docType(BookingDocumentType.E_TICKET).legs(List.of()).build(),
                 BookingDocument.builder().bookingId("B4").docType(BookingDocumentType.E_TICKET).build(),
@@ -227,6 +229,8 @@ class CancellationServiceTest {
         assertThat(rows).extracting(CancellationRowResponse::getPnr).containsExactly("X", "NH282", null, null, "RT9", null, null);
         assertThat(rows.get(0).getIssuedOn()).isEqualTo(TODAY.minusDays(5));
         assertThat(rows.get(0).getVendorName()).isEqualTo("My Partner MMT");
+        assertThat(rows.get(0).getPassengers()).containsExactly("Ravi", "Meera");
+        assertThat(rows.get(1).getPassengers()).isEmpty();
         assertThat(rows.get(0).getCancelledAt()).isEqualTo(LocalDateTime.of(2026, 11, 26, 9, 0));
         assertThat(rows.get(1).getCancelledAt()).isNull();
     }
@@ -497,5 +501,9 @@ class CancellationServiceTest {
                 .isInstanceOfSatisfying(BookingConflictException.class, e -> assertThat(e.getCode()).isEqualTo("FOLLOW_UP_DONE"));
         assertThatThrownBy(() -> service.updateFollowUp("B1", "F1", new CancellationFollowUpUpdateRequest())).isInstanceOf(BookingConflictException.class);
         assertThatThrownBy(() -> service.completeFollowUp("B1", "F9")).isInstanceOf(NotFoundException.class);
+    }
+
+    private static com.voyra.crm.dto.VoucherTraveller pax(String name) {
+        return com.voyra.crm.dto.VoucherTraveller.builder().name(name).build();
     }
 }

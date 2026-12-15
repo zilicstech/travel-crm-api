@@ -38,6 +38,7 @@ import java.util.List;
 public class BookingDocumentController {
 
     private final BookingDocumentService bookingDocumentService;
+    private final com.voyra.crm.service.TicketReissueService ticketReissueService;
 
     @PostMapping
     @Operation(summary = "Add a document")
@@ -60,7 +61,17 @@ public class BookingDocumentController {
         return ResponseEntity.ok(bookingDocumentService.updateDocument(bookingId, documentId, request));
     }
 
-    @PutMapping("/{documentId}/charges")
+    @PostMapping("/{documentId}/reissue")
+    @Operation(summary = "Reissue a flight e-ticket",
+            description = "New dates (and flights or times) on the same route, and a new purchase and selling price that replace the "
+                    + "old fare, through the ordinary voucher edit. 409 NOT_REISSUABLE (not a confirmed flight you logged), "
+                    + "409 ALREADY_INVOICED (invoiced or on a draft invoice).")
+    public ResponseEntity<BookingDocumentResponse> reissue(@PathVariable String bookingId, @PathVariable String documentId,
+                                                           @Valid @RequestBody com.voyra.crm.dto.TicketReissueRequest request) {
+        return ResponseEntity.ok(ticketReissueService.reissue(bookingId, documentId, request));
+    }
+
+        @PutMapping("/{documentId}/charges")
     @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'ACCOUNTANT')")
     @Operation(summary = "Set a voucher's fare breakdown and supplier commission",
             description = "The breakdown must add up to the voucher's purchase price. Refused once the voucher is invoiced; "
