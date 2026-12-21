@@ -94,6 +94,7 @@ public class VisaFollowUpService {
         if (request.getDueDate() != null && request.getDueDate().isBefore(FinancialYear.dateOf(clock.instant()))) {
             throw new FieldValidationException("dueDate", "The follow-up date can't be in the past");
         }
+        visaRepository.findByIdForUpdate(visaId);
         if (followUpRepository.existsByVisaIdAndStatus(visaId, FollowUpStatus.OPEN)) {
             throw new BookingConflictException("VISA_FOLLOW_UP_OPEN", "This case already has an open follow-up - mark it accomplished first", Map.of());
         }

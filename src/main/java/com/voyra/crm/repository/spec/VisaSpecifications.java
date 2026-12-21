@@ -19,6 +19,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiFunction;
 import java.util.Map;
 
 /**
@@ -71,9 +72,18 @@ public final class VisaSpecifications {
 
     /** Orders by one configured field's value, empty values last either way, then newest case first. */
     public static Specification<Visa> sortedByField(VisaField field, boolean ascending) {
+        return sorted((root, cb) -> fieldValue(root, cb, field.getId()), ascending);
+    }
+
+    /** Orders by one of the case's own columns the same way: a case without the value comes last either way. */
+    public static Specification<Visa> sortedByColumn(String property, boolean ascending) {
+        return sorted((root, cb) -> root.get(property), ascending);
+    }
+
+    private static Specification<Visa> sorted(BiFunction<Root<Visa>, CriteriaBuilder, Expression<?>> of, boolean ascending) {
         return (root, query, cb) -> {
             if (!Long.class.equals(query.getResultType()) && !long.class.equals(query.getResultType())) {
-                Expression<String> value = fieldValue(root, cb, field.getId());
+                Expression<?> value = of.apply(root, cb);
                 query.orderBy(cb.asc(cb.selectCase().when(cb.isNull(value), 1).otherwise(0)),
                         ascending ? cb.asc(value) : cb.desc(value), cb.desc(root.get("caseNo")));
             }

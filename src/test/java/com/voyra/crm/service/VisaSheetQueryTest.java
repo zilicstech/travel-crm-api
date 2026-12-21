@@ -97,11 +97,18 @@ class VisaSheetQueryTest {
         assertThat(service.query(kenya, null).sort()).isEqualTo(Sort.by(Sort.Direction.DESC, "caseNo"));
         assertThat(service.query(kenya, " ").sort()).isEqualTo(Sort.by(Sort.Direction.DESC, "caseNo"));
         assertThat(service.query(kenya, "caseNo").sort()).isEqualTo(Sort.by(Sort.Direction.ASC, "caseNo"));
-        assertThat(service.query(kenya, "memberName, DESC").sort())
-                .isEqualTo(Sort.by(Sort.Direction.DESC, "memberName").and(Sort.by(Sort.Direction.DESC, "caseNo")));
-        assertThat(service.query(kenya, "passportExpiry,asc").sort())
-                .isEqualTo(Sort.by(Sort.Direction.ASC, "passportExpiry").and(Sort.by(Sort.Direction.DESC, "caseNo")));
+        assertThat(orderOf("expiryDate, DESC")).startsWith("query.orderBy(asc(selectCase().when(isNull(root.expiryDate), 1).otherwise(0)), desc(root.expiryDate), desc(root.caseNo))");
+        assertThat(orderOf("passportExpiry,asc")).contains("asc(root.passportExpiry), desc(root.caseNo)");
         assertThat(service.query(kenya, null).fields()).containsExactly(ok, med, con);
+    }
+
+    /** The order a built-in sort puts in the query itself: cases without the value last, either way. */
+    private String orderOf(String sort) {
+        VisaService.VisaQuery q = service.query(kenya, sort);
+        assertThat(q.sort().isUnsorted()).isTrue();
+        CriteriaProbe probe = new CriteriaProbe();
+        probe.render(q.spec());
+        return probe.calls().stream().filter(c -> c.startsWith("query.orderBy(")).findFirst().orElseThrow();
     }
 
     @Test
@@ -132,11 +139,11 @@ class VisaSheetQueryTest {
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         given(visaRepository.findAll(any(Specification.class), pageable.capture())).willAnswer(inv -> new PageImpl<>(List.of(v), inv.getArgument(1), 1));
         given(visaFileRepository.findByVisaIdIn(List.of("V1"))).willReturn(List.of(VisaFile.builder().visaId("V1").fieldId("con").fileName("c.pdf").build()));
-        var page = service.searchVisas(kenya, "clientName", PageRequest.of(2, 10));
+        var page = service.searchVisas(kenya, "caseNo", PageRequest.of(2, 10));
         assertThat(page.getContent()).singleElement().satisfies(r -> assertThat(r.getFiles()).hasSize(1));
         assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
         assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
-        assertThat(pageable.getValue().getSort().getOrderFor("clientName")).isNotNull();
+        assertThat(pageable.getValue().getSort().getOrderFor("caseNo")).isNotNull();
     }
 
     @Test

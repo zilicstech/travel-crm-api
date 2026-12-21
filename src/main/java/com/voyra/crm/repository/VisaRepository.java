@@ -1,9 +1,11 @@
 package com.voyra.crm.repository;
 
 import com.voyra.crm.entity.Visa;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,11 +13,17 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface VisaRepository extends JpaRepository<Visa, String>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Visa> {
 
     List<Visa> findByAgentId(String agentId);
+
+    /** Row lock on a case, so two people informing its client at once record one follow-up. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT v FROM Visa v WHERE v.id = :id")
+    Optional<Visa> findByIdForUpdate(@Param("id") String id);
 
     /**
      * Cases (an agent's own when {@code agentId} is set) whose visa expires between the two dates, not rejected, and whose

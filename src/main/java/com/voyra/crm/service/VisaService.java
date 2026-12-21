@@ -379,8 +379,10 @@ public class VisaService {
         if (!SORTABLE.contains(property)) {
             throw new FieldValidationException("sort", "That column cannot be sorted");
         }
-        Sort order = Sort.by(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, property);
-        return new VisaQuery(spec, property.equals("caseNo") ? order : order.and(Sort.by(Sort.Direction.DESC, "caseNo")), fields);
+        if (!property.equals("caseNo")) {
+            return new VisaQuery(spec.and(VisaSpecifications.sortedByColumn(property, ascending)), Sort.unsorted(), fields);
+        }
+        return new VisaQuery(spec, Sort.by(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, property), fields);
     }
 
     /** One page of the sheet. */

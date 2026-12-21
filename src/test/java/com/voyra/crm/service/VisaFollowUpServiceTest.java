@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -44,6 +45,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -168,6 +170,10 @@ class VisaFollowUpServiceTest {
         assertThatThrownBy(() -> service.inform("V1", VisaFollowUpRequest.builder().outcome(VisaFollowUpOutcome.EXTENSION).build()))
                 .isInstanceOfSatisfying(BookingConflictException.class, e -> assertThat(e.getCode()).isEqualTo("VISA_FOLLOW_UP_OPEN"));
         verify(followUpRepository, never()).save(any());
+        // the case is locked before the check, so two people at once can't both pass it
+        InOrder order = inOrder(visaRepository, followUpRepository);
+        order.verify(visaRepository).findByIdForUpdate("V1");
+        order.verify(followUpRepository).existsByVisaIdAndStatus("V1", FollowUpStatus.OPEN);
     }
 
     @Test
