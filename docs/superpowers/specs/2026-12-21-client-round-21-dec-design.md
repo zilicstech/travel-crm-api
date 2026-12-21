@@ -58,3 +58,12 @@ hotels per city.
 - Hotel seeding skips blank names, names over 150 characters and ones already saved; a name added twice returns the saved one.
 - The voucher form says the selling currency is for the whole booking.
 - An agent's `everyone` list can't be sorted by purchase price (400): the order would give away the hidden costs.
+
+## Changes after the pre-merge check (2026-12-22)
+
+- A view-only **cancelled** booking, and every view-only row on Cancellations, shows no amount but the selling price: what was
+  invoiced, received or refunded works out to the hidden charges. Its status (refund pending, processed) still shows.
+- With `everyone=true` an agent can't filter by purchase currency or pending money, as he can't sort by purchase price (400).
+- The selling currency can't be changed from Issue details once the booking is on a draft or issued invoice.
+- A selling rate is below 100,000 with at most 6 decimals, so it is never stored as 0.
+- Saved names keep single spaces inside, and adding takes a lock per list, so the same name is one row.

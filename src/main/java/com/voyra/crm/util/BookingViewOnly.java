@@ -4,13 +4,15 @@ import com.voyra.crm.dto.BookingDocumentResponse;
 import com.voyra.crm.dto.BookingResponse;
 import com.voyra.crm.dto.CancellationDetailResponse;
 import com.voyra.crm.dto.CancellationRowResponse;
+import com.voyra.crm.enums.BookingStatus;
 
 import java.util.List;
 import java.util.Set;
 
 /**
  * What an agent sees of a booking they may read but not change (owner ruling 2026-12-21): everything but its cost, profit,
- * markup, supplier money, payment details and uploaded files. The selling price and what the client owes or was refunded stay.
+ * markup, supplier money, payment details and uploaded files. The selling price and what the client owes or paid stay, except on a
+ * cancelled booking: there every amount billed, received or refunded works out to the charges kept, sometimes the cost itself.
  * A new money field on these responses is cleared here too; {@code BookingViewOnlyTest} fails on one that is not.
  */
 public final class BookingViewOnly {
@@ -38,6 +40,13 @@ public final class BookingViewOnly {
         r.setSupplierRefundReceived(null);
         r.setSupplierRefundClaimAmount(null);
         r.setSupplierRefundClaimBy(null);
+        if (r.getBookingStatus() == BookingStatus.CANCELLED) {
+            r.setInvoicedTotalInr(null);
+            r.setReceivedTotalInr(null);
+            r.setRefundedTotalInr(null);
+            r.setRefundAmount(null);
+            r.setCustomerRefundDue(null);
+        }
         r.getDocuments().forEach(BookingViewOnly::redact);
         return r;
     }
@@ -71,6 +80,8 @@ public final class BookingViewOnly {
     public static CancellationRowResponse redact(CancellationRowResponse r) {
         r.setViewOnly(true);
         r.setCancellationCharges(null);
+        r.setCustomerRefundDue(null);
+        r.setRefundedToClient(null);
         r.setSupplierRefundExpected(null);
         r.setSupplierRefundReceived(null);
         return r;

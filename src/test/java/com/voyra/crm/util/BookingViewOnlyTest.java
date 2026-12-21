@@ -25,7 +25,7 @@ class BookingViewOnlyTest {
 
     /** Amounts and rates another agent may see: what the client is charged, has paid, or gets back. */
     private static final Set<String> CLIENT_MONEY = Set.of("sellingPrice", "sellingRate", "uninvoicedPrice", "invoicedTotalInr", "receivedTotalInr",
-            "refundedTotalInr", "refundAmount", "customerRefundDue", "refundedToClient");
+            "refundedTotalInr", "refundAmount", "customerRefundDue");
 
     private static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule());
 
@@ -81,8 +81,18 @@ class BookingViewOnlyTest {
         assertThat(voucher.getSellingPrice()).isEqualByComparingTo("10");
     }
 
+    /** What was invoiced or refunded after a cancellation is the price less the hidden charges, so none of it may show. */
     @Test
-    void aCancellationKeepsTheClientsRefundButNoSupplierMoneyOrActivityWithAmounts() throws IllegalAccessException {
+    void aCancelledBookingKeepsOnlyItsPrice() throws IllegalAccessException {
+        BookingResponse b = withEveryAmount(new BookingResponse());
+        b.setBookingStatus(com.voyra.crm.enums.BookingStatus.CANCELLED);
+        b.setDocuments(List.of());
+
+        assertThat(amountsIn(BookingViewOnly.redact(b))).containsExactlyInAnyOrder("sellingPrice", "sellingRate", "uninvoicedPrice");
+    }
+
+    @Test
+    void aCancellationShowsNoAmountOrActivityWithAmounts() throws IllegalAccessException {
         CancellationDetailResponse d = CancellationDetailResponse.builder().row(withEveryAmount(new CancellationRowResponse()))
                 .voyraRequests(new ArrayList<>()).followUps(List.of())
                 .activity(List.of(activity("TICKET_REISSUED"), activity("PASSENGERS_CANCELLED"), activity("CANCELLATION_SCHEDULED"))).build();
@@ -90,7 +100,7 @@ class BookingViewOnlyTest {
         CancellationDetailResponse seen = BookingViewOnly.redact(d);
 
         assertThat(seen.getRow().getViewOnly()).isTrue();
-        assertThat(amountsIn(seen.getRow())).containsExactlyInAnyOrder("customerRefundDue", "refundedToClient");
+        assertThat(amountsIn(seen.getRow())).isEmpty();
         assertThat(seen.getVoyraRequests()).isEmpty();
         assertThat(seen.getActivity()).extracting(BookingActivityResponse::getKind).containsExactly("CANCELLATION_SCHEDULED");
     }

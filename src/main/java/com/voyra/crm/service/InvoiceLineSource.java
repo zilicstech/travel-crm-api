@@ -47,6 +47,11 @@ public class InvoiceLineSource {
 
     /** The booking's billed price (before tax) on issued invoices, and which of its vouchers they cover. */
     public record Invoiced(BigDecimal price, Set<String> voucherIds, LocalDateTime unnamedAt) {
+        /** Whether any of the booking is on an issued invoice. */
+        public boolean any() {
+            return price.signum() > 0 || !voucherIds.isEmpty() || unnamedAt != null;
+        }
+
         public boolean covers(BookingDocument d) {
             return (d.getId() != null && voucherIds.contains(d.getId()))
                     || (unnamedAt != null && d.getCreatedAt() != null && !d.getCreatedAt().isAfter(unnamedAt));

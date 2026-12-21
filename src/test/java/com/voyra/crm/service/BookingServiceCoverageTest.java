@@ -1583,6 +1583,21 @@ class BookingServiceCoverageTest {
         r.setSellingCurrency("AED");
         assertThat(bookingService.updateIssueDetails("B2", r).getSellingRate()).isEqualByComparingTo("22.75");
 
+        // on a draft or an issued invoice the selling currency holds still; the rest can still be recorded
+        InvoiceLineSource invoiceLineSource = org.mockito.Mockito.mock(InvoiceLineSource.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(bookingService, "invoiceLineSource", invoiceLineSource);
+        when(invoiceLineSource.invoiced("B2")).thenReturn(new InvoiceLineSource.Invoiced(BigDecimal.ZERO, java.util.Set.of(), null));
+        r.setSellingCurrency("EUR");
+        when(invoiceLineSource.draftOf("B2")).thenReturn(com.voyra.crm.entity.Invoice.builder().id("I1").build());
+        assertThatThrownBy(() -> bookingService.updateIssueDetails("B2", r))
+                .isInstanceOf(IllegalStateException.class).hasMessage("This booking is already on an invoice - its selling currency can't change");
+        when(invoiceLineSource.draftOf("B2")).thenReturn(null);
+        when(invoiceLineSource.invoiced("B2")).thenReturn(new InvoiceLineSource.Invoiced(BigDecimal.TEN, java.util.Set.of(), null));
+        assertThatThrownBy(() -> bookingService.updateIssueDetails("B2", r)).isInstanceOf(IllegalStateException.class);
+        assertThat(b.getSellingRate()).isEqualByComparingTo("22.75");
+        r.setSellingCurrency("AED");
+        assertThat(bookingService.updateIssueDetails("B2", r).getSellingCurrency()).isEqualTo("AED");
+
         b.setBookingStatus(BookingStatus.COMPLETED);
         when(tenantRepository.findById("T1")).thenReturn(Optional.empty());
         r.setIssuedById(null);
@@ -1831,10 +1846,22 @@ class BookingServiceCoverageTest {
         // sorting everyone's bookings by cost would give the hidden costs away; his own he may sort
         assertThatThrownBy(() -> byCost(true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("purchase price");
         assertThat(byCost(false).getContent()).hasSize(2);
+        // and so would the ones a cost-side filter finds
+        assertThatThrownBy(() -> boughtIn("USD", false, true)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Bookings of other agents can't be filtered by purchase currency or pending money");
+        assertThatThrownBy(() -> boughtIn(null, true, true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pending money");
+        assertThat(boughtIn("USD", true, false).getContent()).hasSize(2);
 
         as("T1", UserType.AGENCY_OWNER);
         assertThat(bookingService.getBooking("B2").getNetCost()).isEqualByComparingTo("900");
         assertThat(byCost(true).getContent()).hasSize(2);
+        assertThat(boughtIn("USD", true, true).getContent()).hasSize(2);
+    }
+
+    private PagedResponse<BookingResponse> boughtIn(String currency, boolean moneyPending, boolean everyone) {
+        return bookingService.listBookings(null, null, null, null, null, null, null, moneyPending,
+                new com.voyra.crm.models.BookingListFilter(null, null, null, null, null, null, currency, null, null, null, null), everyone,
+                PageRequest.of(0, 10));
     }
 
     private PagedResponse<BookingResponse> byCost(boolean everyone) {

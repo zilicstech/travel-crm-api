@@ -37,8 +37,10 @@ public class AgencySettingService {
     @Transactional
     public AgencySettingResponse create(AgencySettingCreateRequest request) {
         rejectSupplierWrite(request.getKind());
+        String name = tidy(request.getName());
         if (request.getKind().isSavedName()) {
-            Optional<AgencySetting> saved = agencySettingRepository.findFirstByKindAndNameIgnoreCase(request.getKind(), request.getName().trim());
+            agencySettingRepository.lockKind(request.getKind().name());
+            Optional<AgencySetting> saved = agencySettingRepository.findFirstByKindAndNameIgnoreCase(request.getKind(), name);
             if (saved.isPresent()) {
                 // someone else typed it first: use theirs, back on if it was switched off
                 saved.get().setIsActive(true);
@@ -51,7 +53,6 @@ public class AgencySettingService {
         if (requiresServiceType && request.getServiceType() == null) {
             throw new IllegalArgumentException("serviceType is required for a " + request.getKind() + " setting");
         }
-        String name = request.getName().trim();
         rejectDuplicate(request.getKind(), request.getServiceType(), name);
 
         AgencySetting setting = AgencySetting.builder()
@@ -86,7 +87,7 @@ public class AgencySettingService {
                 .orElseThrow(() -> new IllegalArgumentException("Setting not found: " + id));
         rejectSupplierWrite(setting.getKind());
         if (request.getName() != null) {
-            String name = request.getName().trim();
+            String name = tidy(request.getName());
             if (name.isEmpty()) {
                 throw new IllegalArgumentException("Name is required");
             }
@@ -118,6 +119,11 @@ public class AgencySettingService {
         }
         agencySettingRepository.delete(setting);
         log.info("Agency setting removed: id={}", id);
+    }
+
+    /** Trimmed, with single spaces inside, so "Air  India" is Air India. */
+    private static String tidy(String name) {
+        return name.trim().replaceAll("\\s+", " ");
     }
 
     /** Case-insensitive, among the live rows of the same list (soft-deleted rows are filtered out by the entity). */

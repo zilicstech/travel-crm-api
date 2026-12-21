@@ -192,8 +192,12 @@ class AgencySettingServiceCoverageTest {
         off.setIsActive(false);
         when(repo.findFirstByKindAndNameIgnoreCase(AgencySettingKind.HOTEL, "taj mahal palace")).thenReturn(Optional.of(off));
         when(repo.save(off)).thenReturn(off);
-        AgencySettingResponse saved = service.create(create(AgencySettingKind.HOTEL, null, "taj mahal palace"));
+        AgencySettingResponse saved = service.create(create(AgencySettingKind.HOTEL, null, " taj  mahal palace"));
         assertThat(saved.getId()).isEqualTo("H1");
+        // locked before the look-up, so the same name added twice at once is one row
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(repo);
+        order.verify(repo).lockKind("HOTEL");
+        order.verify(repo).findFirstByKindAndNameIgnoreCase(AgencySettingKind.HOTEL, "taj mahal palace");
         assertThat(saved.getName()).isEqualTo("Taj Mahal Palace");
         assertThat(saved.getIsActive()).isTrue();
 

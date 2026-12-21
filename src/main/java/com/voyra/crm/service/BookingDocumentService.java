@@ -366,9 +366,7 @@ public class BookingDocumentService {
     }
 
     private boolean onAnInvoice(Booking booking) {
-        InvoiceLineSource.Invoiced invoiced = bookingService.invoiced(booking.getId());
-        return invoiced.price().signum() > 0 || !invoiced.voucherIds().isEmpty() || invoiced.unnamedAt() != null
-                || invoiceLineSource.draftOf(booking.getId()) != null;
+        return bookingService.invoiced(booking.getId()).any() || invoiceLineSource.draftOf(booking.getId()) != null;
     }
 
     /**

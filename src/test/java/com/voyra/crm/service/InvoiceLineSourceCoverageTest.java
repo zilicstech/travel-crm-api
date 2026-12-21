@@ -73,6 +73,10 @@ class InvoiceLineSourceCoverageTest {
     void coversVouchersItNamesAndThoseAddedBeforeAnUnnamedInvoice() {
         InvoiceLineSource.Invoiced named = new InvoiceLineSource.Invoiced(BigDecimal.ZERO, Set.of("D1"), null);
         InvoiceLineSource.Invoiced unnamed = new InvoiceLineSource.Invoiced(BigDecimal.ZERO, Set.of(), T0);
+        assertThat(named.any()).isTrue();
+        assertThat(unnamed.any()).isTrue();
+        assertThat(new InvoiceLineSource.Invoiced(BigDecimal.TEN, Set.of(), null).any()).isTrue();
+        assertThat(new InvoiceLineSource.Invoiced(BigDecimal.ZERO, Set.of(), null).any()).isFalse();
 
         assertThat(named.covers(BookingDocument.builder().id("D1").build())).isTrue();
         assertThat(named.covers(BookingDocument.builder().id("D2").createdAt(T0).build())).isFalse();

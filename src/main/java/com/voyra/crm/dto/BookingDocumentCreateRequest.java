@@ -103,6 +103,8 @@ public class BookingDocumentCreateRequest implements com.voyra.crm.models.Foreig
     private String sellingCurrency;
 
     @jakarta.validation.constraints.DecimalMin(value = "0.0", inclusive = false, message = "Selling rate must be more than 0")
+    // six decimals as stored; past 99,999 an ordinary price would come to nothing in the selling currency
+    @jakarta.validation.constraints.Digits(integer = 5, fraction = 6, message = "Selling rate must be below 100,000 with at most 6 decimals")
     @Schema(description = "What 1 unit of sellingCurrency is in base; required when it isn't the base", example = "22.75")
     private java.math.BigDecimal sellingRate;
 }

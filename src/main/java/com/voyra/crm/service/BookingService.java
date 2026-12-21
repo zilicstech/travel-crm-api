@@ -569,9 +569,14 @@ public class BookingService {
             String destinationFilter, String agentIdFilter, String vendorIdFilter, String query, String sort,
             boolean moneyPending, com.voyra.crm.models.BookingListFilter filter, boolean everyone, Pageable pageable) {
         org.springframework.data.domain.Sort order = com.voyra.crm.util.BookingSort.parse(sort);
-        if (everyone && order.getOrderFor("netCost") != null && SecurityContextUtil.getCurrentUserOrThrow().isAgent()) {
-            // the order alone would give away the costs that are left off the view-only rows
-            throw new IllegalArgumentException("Bookings of other agents can't be sorted by purchase price");
+        if (everyone && SecurityContextUtil.getCurrentUserOrThrow().isAgent()) {
+            // the order, or which rows match, would give away what is left off the view-only rows
+            if (order.getOrderFor("netCost") != null) {
+                throw new IllegalArgumentException("Bookings of other agents can't be sorted by purchase price");
+            }
+            if (moneyPending || blankToNull(filter.purchaseCurrency()) != null) {
+                throw new IllegalArgumentException("Bookings of other agents can't be filtered by purchase currency or pending money");
+            }
         }
         pageable = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), order);
         Specification<Booking> spec = scopeSpecification(typeFilter, statusFilter, destinationFilter, agentIdFilter, vendorIdFilter, everyone)
@@ -1765,6 +1770,9 @@ public class BookingService {
         booking.setPurchaseCurrency(blankToNull(request.getPurchaseCurrency()));
         String sellingCurrency = blankToNull(request.getSellingCurrency());
         if (!Objects.equals(sellingCurrency, booking.getSellingCurrency())) {
+            if (invoiced(id).any() || invoiceLineSource.draftOf(id) != null) {
+                throw new IllegalStateException("This booking is already on an invoice - its selling currency can't change");
+            }
             booking.setSellingRate(null); // the rate was the old currency's
         }
         booking.setSellingCurrency(sellingCurrency);
