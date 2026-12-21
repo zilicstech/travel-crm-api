@@ -17,6 +17,16 @@ public interface VisaRepository extends JpaRepository<Visa, String>, org.springf
 
     List<Visa> findByAgentId(String agentId);
 
+    /**
+     * Cases (an agent's own when {@code agentId} is set) whose visa expires between the two dates, not rejected, and whose
+     * client has not been told of that expiry (no follow-up about it, and none open), soonest first.
+     */
+    @Query("SELECT v FROM Visa v WHERE v.expiryDate BETWEEN :from AND :until"
+            + " AND v.status <> com.voyra.crm.enums.VisaStatus.REJECTED AND (:agentId IS NULL OR v.agentId = :agentId)"
+            + " AND NOT EXISTS (SELECT 1 FROM VisaFollowUp f WHERE f.visaId = v.id"
+            + " AND (f.visaExpiry = v.expiryDate OR f.status = com.voyra.crm.enums.FollowUpStatus.OPEN)) ORDER BY v.expiryDate, v.caseNo")
+    List<Visa> findExpiringUntold(@Param("from") LocalDate from, @Param("until") LocalDate until, @Param("agentId") String agentId);
+
     Page<Visa> findByAgentId(String agentId, Pageable pageable);
 
     List<Visa> findByClientId(String clientId);

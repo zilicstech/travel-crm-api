@@ -48,7 +48,7 @@ public class VisaExportService {
         Map<String, List<VisaFile>> files = visaService.filesOf(rows);
 
         List<String> header = new ArrayList<>(List.of("No.", "Opened", "Client", "Traveller", "Passport no.", "Passport expiry",
-                "Nationality", "Agent", "Status", "Country", "Visa type"));
+                "Nationality", "Agent", "Status", "Country", "Visa type", "Visa expiry"));
         q.fields().forEach(f -> header.add(f.getLabel()));
         header.addAll(List.of("Purchase", "Purchase currency", "Selling", "Supplier", "Remarks"));
 
@@ -59,7 +59,8 @@ public class VisaExportService {
             List<String> line = new ArrayList<>(List.of(
                     String.valueOf(v.getCaseNo()), v.getCreatedDate() == null ? "" : OPENED.format(v.getCreatedDate()),
                     text(v.getClientName()), text(v.getMemberName()), text(v.getPassportNumber()), text(v.getPassportExpiry()),
-                    text(v.getNationality()), text(v.getAgentName()), status(v), text(v.getCountry()), text(v.getVisaType())));
+                    text(v.getNationality()), text(v.getAgentName()), status(v), text(v.getCountry()), text(v.getVisaType()),
+                    text(v.getExpiryDate())));
             for (VisaField f : q.fields()) {
                 line.add(f.getType() == VisaFieldType.FILE ? text(fileNames.get(f.getId())) : cell(f, v.getFieldValues().get(f.getId())));
             }

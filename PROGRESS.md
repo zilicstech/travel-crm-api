@@ -710,6 +710,17 @@ and New Booking, NULL on older leads; optional in the API, required by the scree
 bank the supplier was paid from, record only). Any voucher of a Miscellaneous booking may name its passengers. Accounts edit
 the accountant remark straight in the bookings list (existing endpoint).
 
+## Visa expiry follow-ups 2026-12-21 (client document "CRM VISA - Requirements", points 1 and 2)
+
+Tenant `V17__visa_follow_ups.sql` (`visa_follow_up`). `GET /api/visas/expiring` lists cases (an agent's own) whose
+`visa.expiry_date` is within 15 days or passed in the last 30, not rejected and whose client has not been told of that
+expiry; `POST /api/visas/{id}/follow-ups` records that the client was told and what they want (`VisaFollowUpOutcome`
+EXTENSION / VISA_CHANGE / COUNTRY_EXIT, note, due date; one open per case, 409 `VISA_FOLLOW_UP_OPEN`), `GET
+/api/visas/follow-ups` the open ones, `POST .../{followUpId}/done` marks one accomplished (`VisaFollowUpService`; both
+audited on the case). A follow-up keeps the expiry it was about, so an extended visa is listed again near its new date. The
+sheet sorts by `expiryDate` and the CSV has Visa expiry. The document's A2A reminder was left out (owner). Next tenant
+migration is V18.
+
 ## Flight reissue 2026-12-15 (owner ruling B)
 
 `POST /api/bookings/{id}/documents/{docId}/reissue` (`TicketReissueService`): a confirmed, agency-logged flight e-ticket
@@ -718,7 +729,7 @@ and selling price that replace the old fare (option B; option A, a separate char
 ordinary voucher edit, so the supplier bill, booking money, boarding passes and audit follow, and records a
 `TICKET_REISSUED` activity line with old and new; the booking's own travel and return dates follow when they were the ticket's old ones, and History records the new dates. Refused once invoiced (409 `ALREADY_INVOICED`) or on a draft invoice (409 `ON_DRAFT_INVOICE`), at a price of 0, on a
 Voyra booking or one not confirmed (409 `NOT_REISSUABLE`), and on an approved supplier bill. No migration. Same day: the
-Cancellations rows carry `passengers`, and the voucher form shows its Note again. Next tenant migration is V17.
+Cancellations rows carry `passengers`, and the voucher form shows its Note again.
 
 ## Visa reminders 2026-12-12 (client request), on top of the visa types of 2026-12-14
 

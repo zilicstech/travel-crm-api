@@ -143,7 +143,7 @@ class VisaSheetQueryTest {
     void theExportIsTheSameQueryAsCsvWithFormulasDisarmedAndAudited() {
         VisaExportService export = new VisaExportService(service, visaRepository, auditService);
         Visa v = Visa.builder().id("V1").caseNo(7L).createdDate(LocalDateTime.of(2026, 11, 24, 9, 5)).clientName("=cmd|' /C calc'!A0")
-                .memberName("Ravi").passportNumber("Z1").passportExpiry(LocalDate.of(2031, 1, 1)).nationality("Indian").agentName("Dana")
+                .memberName("Ravi").passportNumber("Z1").passportExpiry(LocalDate.of(2031, 1, 1)).expiryDate(LocalDate.of(2027, 1, 10)).nationality("Indian").agentName("Dana")
                 .status(VisaStatus.DOCUMENTS_PENDING).country("Kenya").visaType("Tourist")
                 .fieldValues(new HashMap<>(Map.of("med", "PENDING", "ok", "true"))).purchasePrice(new BigDecimal("120.00")).purchaseCurrency("USD")
                 .sellingPrice(new BigDecimal("12500.50")).vendorName("Atlas").remarks("+91 call").build();
@@ -156,11 +156,11 @@ class VisaSheetQueryTest {
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), Map.of("med", "PENDING")), null);
 
         String[] lines = out.csv().split("\n");
-        assertThat(lines[0]).isEqualTo("No.,Opened,Client,Traveller,Passport no.,Passport expiry,Nationality,Agent,Status,Country,Visa type,"
+        assertThat(lines[0]).isEqualTo("No.,Opened,Client,Traveller,Passport no.,Passport expiry,Nationality,Agent,Status,Country,Visa type,Visa expiry,"
                 + "'=SUM(A1),MEDICAL,CONTRACT,Purchase,Purchase currency,Selling,Supplier,Remarks");
-        assertThat(lines[1]).isEqualTo("7,2026-11-24 09:05,'=cmd|' /C calc'!A0,Ravi,Z1,2031-01-01,Indian,Dana,Documents pending,Kenya,Tourist,"
+        assertThat(lines[1]).isEqualTo("7,2026-11-24 09:05,'=cmd|' /C calc'!A0,Ravi,Z1,2031-01-01,Indian,Dana,Documents pending,Kenya,Tourist,2027-01-10,"
                 + "Yes,PENDING,c.pdf,120.00,USD,12500.50,Atlas,'+91 call");
-        assertThat(lines[2]).isEqualTo("8,,B,,,,,,Approved,Kenya,Work,No,,,,,,,");
+        assertThat(lines[2]).isEqualTo("8,,B,,,,,,Approved,Kenya,Work,,No,,,,,,,");
         assertThat(out.rows()).isEqualTo(2);
         assertThat(out.truncated()).isFalse();
         ArgumentCaptor<String> label = ArgumentCaptor.forClass(String.class);

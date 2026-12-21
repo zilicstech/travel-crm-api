@@ -353,7 +353,7 @@ public class VisaService {
 
     /** Built-in columns the sheet sorts on (besides {@code field.<id>}). */
     static final Set<String> SORTABLE = Set.of("caseNo", "createdDate", "clientName", "memberName", "status", "passportExpiry",
-            "country", "agentName", "visaType", "sellingPrice");
+            "country", "agentName", "visaType", "sellingPrice", "expiryDate");
 
     /** The sheet's query: what matches, in which order, and the fields it may show (common, then the country's). */
     public record VisaQuery(Specification<Visa> spec, Sort sort, List<VisaField> fields) {
@@ -503,7 +503,7 @@ public class VisaService {
         return new AuthorResolver.AuthorInfo(tenant.getId(), tenant.getOwnerName());
     }
 
-    private Visa findAccessibleVisa(String id) {
+    Visa findAccessibleVisa(String id) {
         Visa visa = visaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Visa case not found: " + id));
         CustomUserPrincipal principal = SecurityContextUtil.getCurrentUserOrThrow();

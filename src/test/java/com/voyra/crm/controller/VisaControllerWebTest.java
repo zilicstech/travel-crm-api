@@ -50,6 +50,7 @@ class VisaControllerWebTest {
     @MockBean private VisaService service;
     @MockBean private com.voyra.crm.service.VisaExportService exportService;
     @MockBean private com.voyra.crm.service.VisaReminderService reminderService;
+    @MockBean private com.voyra.crm.service.VisaFollowUpService followUpService;
 
     @Test
     void theSheetSearchesWithFieldFiltersAndThePlainListStays() throws Exception {
@@ -143,5 +144,24 @@ class VisaControllerWebTest {
                 .andExpect(jsonPath("$[0].date").value("2026-12-13"));
         mvc.perform(get("/api/visas/reminders").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
         mvc.perform(get("/api/visas/reminders").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void visaExpiryFollowUpsForOwnerAndAgentButNotTheAccountant() throws Exception {
+        mvc.perform(get("/api/visas/expiring").with(as(UserType.AGENT))).andExpect(status().isOk());
+        mvc.perform(get("/api/visas/follow-ups").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
+        mvc.perform(json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/visas/V1/follow-ups"),
+                "{\"outcome\":\"EXTENSION\",\"note\":\"30 days\"}").with(as(UserType.AGENT))).andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/visas/V1/follow-ups/F1/done")
+                .with(as(UserType.AGENT))).andExpect(status().isOk());
+        verify(followUpService).expiring();
+        verify(followUpService).open();
+        verify(followUpService).inform(eq("V1"), org.mockito.ArgumentMatchers.argThat(r -> r.getOutcome() == com.voyra.crm.enums.VisaFollowUpOutcome.EXTENSION));
+        verify(followUpService).accomplish("V1", "F1");
+
+        mvc.perform(json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/visas/V1/follow-ups"), "{}").with(as(UserType.AGENT)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.errors.outcome").value("Pick what the client wants"));
+        mvc.perform(get("/api/visas/expiring").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
     }
 }

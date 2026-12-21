@@ -53,6 +53,7 @@ public class VisaController {
     private final VisaService visaService;
     private final com.voyra.crm.service.VisaExportService visaExportService;
     private final com.voyra.crm.service.VisaReminderService visaReminderService;
+    private final com.voyra.crm.service.VisaFollowUpService visaFollowUpService;
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Open a new visa case (no files)", description = "Kept for old clients; File fields need the multipart form.")
@@ -174,6 +175,33 @@ public class VisaController {
     public ResponseEntity<VisaResponse> updateChecklist(@PathVariable String id,
                                                          @Valid @RequestBody VisaChecklistUpdateRequest request) {
         return ResponseEntity.ok(visaService.updateChecklist(id, request));
+    }
+
+    @GetMapping("/expiring")
+    @Operation(summary = "Visas expiring within 15 days whose client has not been told",
+            description = "Soonest first, those expired in the last 30 days included; an agent sees only their own cases, rejected cases are left out.")
+    public ResponseEntity<java.util.List<com.voyra.crm.dto.VisaExpiringResponse>> expiring() {
+        return ResponseEntity.ok(visaFollowUpService.expiring());
+    }
+
+    @GetMapping("/follow-ups")
+    @Operation(summary = "Open visa follow-ups", description = "What clients asked for once told their visa expires, soonest due first.")
+    public ResponseEntity<java.util.List<com.voyra.crm.dto.VisaFollowUpResponse>> openFollowUps() {
+        return ResponseEntity.ok(visaFollowUpService.open());
+    }
+
+    @PostMapping("/{id}/follow-ups")
+    @Operation(summary = "The client was told their visa expires: record what they want",
+            description = "One open follow-up per case (409 VISA_FOLLOW_UP_OPEN); the due date may not be in the past.")
+    public ResponseEntity<com.voyra.crm.dto.VisaFollowUpResponse> inform(@PathVariable String id,
+                                                                        @Valid @RequestBody com.voyra.crm.dto.VisaFollowUpRequest request) {
+        return ResponseEntity.ok(visaFollowUpService.inform(id, request));
+    }
+
+    @PostMapping("/{id}/follow-ups/{followUpId}/done")
+    @Operation(summary = "Mark a visa follow-up accomplished", description = "409 VISA_FOLLOW_UP_DONE when it already is.")
+    public ResponseEntity<com.voyra.crm.dto.VisaFollowUpResponse> accomplish(@PathVariable String id, @PathVariable String followUpId) {
+        return ResponseEntity.ok(visaFollowUpService.accomplish(id, followUpId));
     }
 
     @GetMapping("/reminders")
