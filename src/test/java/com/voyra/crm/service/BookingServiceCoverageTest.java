@@ -1828,8 +1828,17 @@ class BookingServiceCoverageTest {
         PagedResponse<BookingResponse> page = bookingService.listBookings(null, null, null, null, null, null, null, false,
                 com.voyra.crm.models.BookingListFilter.NONE, true, PageRequest.of(0, 10));
         assertThat(page.getContent()).extracting(BookingResponse::getViewOnly).containsExactly(null, true);
+        // sorting everyone's bookings by cost would give the hidden costs away; his own he may sort
+        assertThatThrownBy(() -> byCost(true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("purchase price");
+        assertThat(byCost(false).getContent()).hasSize(2);
 
         as("T1", UserType.AGENCY_OWNER);
         assertThat(bookingService.getBooking("B2").getNetCost()).isEqualByComparingTo("900");
+        assertThat(byCost(true).getContent()).hasSize(2);
+    }
+
+    private PagedResponse<BookingResponse> byCost(boolean everyone) {
+        return bookingService.listBookings(null, null, null, null, null, null, "netCost,asc", false,
+                com.voyra.crm.models.BookingListFilter.NONE, everyone, PageRequest.of(0, 10));
     }
 }

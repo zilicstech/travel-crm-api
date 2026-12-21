@@ -568,8 +568,12 @@ public class BookingService {
     public PagedResponse<BookingResponse> listBookings(BookingType typeFilter, BookingStatus statusFilter,
             String destinationFilter, String agentIdFilter, String vendorIdFilter, String query, String sort,
             boolean moneyPending, com.voyra.crm.models.BookingListFilter filter, boolean everyone, Pageable pageable) {
-        pageable = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
-                com.voyra.crm.util.BookingSort.parse(sort));
+        org.springframework.data.domain.Sort order = com.voyra.crm.util.BookingSort.parse(sort);
+        if (everyone && order.getOrderFor("netCost") != null && SecurityContextUtil.getCurrentUserOrThrow().isAgent()) {
+            // the order alone would give away the costs that are left off the view-only rows
+            throw new IllegalArgumentException("Bookings of other agents can't be sorted by purchase price");
+        }
+        pageable = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), order);
         Specification<Booking> spec = scopeSpecification(typeFilter, statusFilter, destinationFilter, agentIdFilter, vendorIdFilter, everyone)
                 .and(BookingSpecifications.matches(filter, baseCurrency.code()));
         if (query != null && !query.isBlank()) {
