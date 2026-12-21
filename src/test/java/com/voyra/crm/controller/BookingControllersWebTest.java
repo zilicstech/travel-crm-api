@@ -114,13 +114,13 @@ class BookingControllersWebTest {
         mvc.perform(get(B).param("type", BookingType.values()[0].name()).param("destination", "Goa").with(as(UserType.ACCOUNTANT)))
                 .andExpect(status().isOk());
         mvc.perform(get(B).param("page", "0").param("size", "10").param("q", "BK42").param("moneyPending", "true")
-                        .param("bookedFrom", "2026-04-01").param("clientId", "C1").param("remark", "HAS").with(as(UserType.AGENT)))
+                        .param("bookedFrom", "2026-04-01").param("clientId", "C1").param("remark", "HAS").param("everyone", "true").with(as(UserType.AGENT)))
                 .andExpect(status().isOk());
         mvc.perform(get(B + "/unbilled").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
 
         verify(bookingService).listBookings(BookingType.values()[0], null, "Goa", null, null);
         verify(bookingService).listBookings(null, null, null, null, null, "BK42", null, true,
-                new BookingListFilter(LocalDate.of(2026, 4, 1), null, null, null, "C1", null, null, null, null, "HAS", null), PageRequest.of(0, 10));
+                new BookingListFilter(LocalDate.of(2026, 4, 1), null, null, null, "C1", null, null, null, null, "HAS", null), true, PageRequest.of(0, 10));
         verify(bookingService).listUnbilledBookings();
     }
 

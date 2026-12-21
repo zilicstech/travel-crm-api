@@ -139,6 +139,7 @@ public class InvoiceDocumentService {
         InvoiceServiceCategory category = categoryOf(first);
         List<InvoiceLineItemRequest> lines = new ArrayList<>();
         BigDecimal passThrough = BigDecimal.ZERO;
+        BigDecimal sellingRate = sharedSellingRate(bookings);
         for (Booking b : bookings) {
             String ref = BookingService.bookingRef(b.getBookingNumber());
             if (b.getBookingStatus() != BookingStatus.CONFIRMED && b.getBookingStatus() != BookingStatus.COMPLETED) {
@@ -162,10 +163,14 @@ public class InvoiceDocumentService {
             if (own.lines().isEmpty()) {
                 throw new IllegalStateException(ref + " is fully invoiced");
             }
-            lines.addAll(own.lines());
-            passThrough = passThrough.add(own.passThrough());
+            lines.addAll(atRate(sellingRate, own.lines()));
+            passThrough = passThrough.add(atRate(sellingRate, own.passThrough()));
         }
         InvoiceDraftRequest draft = new InvoiceDraftRequest();
+        if (sellingRate != null) {
+            draft.setCurrencyCode(first.getSellingCurrency());
+            draft.setFxRateToInr(sellingRate);
+        }
         draft.setBookingId(first.getId());
         draft.setServiceCategory(category);
         draft.setBillingModel(InvoiceBillingModel.COMMISSION_AGENT);
@@ -433,7 +438,21 @@ public class InvoiceDocumentService {
      * or the rate never compounds a rounding.
      */
     private List<InvoiceLineItemRequest> inInvoiceCurrency(Invoice invoice, List<InvoiceLineItemRequest> lines) {
-        BigDecimal fx = foreignRate(invoice);
+        return atRate(foreignRate(invoice), lines);
+    }
+
+    /**
+     * The rate a new draft starts at: the bookings' selling currency (client 2026-12-21) when every one of them is sold in the
+     * same currency at the same rate; null = base. The accountant may still change it on the draft.
+     */
+    private static BigDecimal sharedSellingRate(List<Booking> bookings) {
+        Booking first = bookings.get(0);
+        BigDecimal rate = first.getSellingRate();
+        return rate != null && bookings.stream().allMatch(b -> java.util.Objects.equals(b.getSellingCurrency(), first.getSellingCurrency())
+                && b.getSellingRate() != null && b.getSellingRate().compareTo(rate) == 0) ? rate : null;
+    }
+
+    private static List<InvoiceLineItemRequest> atRate(BigDecimal fx, List<InvoiceLineItemRequest> lines) {
         if (fx == null) return lines;
         for (InvoiceLineItemRequest l : lines) {
             l.setUnitPrice(l.getUnitPrice().divide(fx, 2, RoundingMode.HALF_UP));
@@ -447,7 +466,10 @@ public class InvoiceDocumentService {
     }
 
     private BigDecimal inInvoiceCurrency(Invoice invoice, BigDecimal baseAmount) {
-        BigDecimal fx = foreignRate(invoice);
+        return atRate(foreignRate(invoice), baseAmount);
+    }
+
+    private static BigDecimal atRate(BigDecimal fx, BigDecimal baseAmount) {
         return fx == null || baseAmount == null ? baseAmount : baseAmount.divide(fx, 2, RoundingMode.HALF_UP);
     }
 

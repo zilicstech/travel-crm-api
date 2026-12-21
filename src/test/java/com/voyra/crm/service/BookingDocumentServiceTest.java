@@ -815,4 +815,43 @@ class BookingDocumentServiceTest {
 
         verify(bookingService, org.mockito.Mockito.times(3)).reverseVoucher(booking, voucher, false);
     }
+
+    /** The booking's selling currency is asked on its voucher (client 2026-12-21): show only, and fixed once on an invoice. */
+    @Test
+    void aVoucherSetsTheBookingsSellingCurrencyUntilItIsOnAnInvoice() {
+        signIn();
+        when(bookingService.lockForVoucher("F1")).thenReturn(flight);
+        when(memberRepository.findByMemberIdAndClientId("M1", "C1")).thenReturn(Optional.of(member("M1", "Abhishek Kumar Singh", null)));
+
+        service.addDocument("F1", sold("aed", "22.75"));
+        assertThat(flight.getSellingCurrency()).isEqualTo("AED");
+        assertThat(flight.getSellingRate()).isEqualByComparingTo("22.75");
+
+        assertThatThrownBy(() -> service.addDocument("F1", sold("USD", null)))
+                .isInstanceOf(com.voyra.crm.exception.FieldValidationException.class).hasMessage("Enter the rate: what 1 USD is in INR");
+
+        // on a draft: left out or unchanged is fine, a change is not
+        when(invoiceLineSource.draftOf("F1")).thenReturn(com.voyra.crm.entity.Invoice.builder().id("I1").build());
+        service.addDocument("F1", sold(null, null));
+        service.addDocument("F1", sold("AED", "22.750"));
+        assertThatThrownBy(() -> service.addDocument("F1", sold("AED", "23")))
+                .isInstanceOf(IllegalStateException.class).hasMessage("This booking is already on an invoice - its selling currency can't change");
+        when(invoiceLineSource.draftOf("F1")).thenReturn(null);
+
+        // the base currency or a blank clears it; a currency kept from the issue details has no rate yet
+        service.addDocument("F1", sold("INR", "1"));
+        assertThat(flight.getSellingCurrency()).isNull();
+        assertThat(flight.getSellingRate()).isNull();
+        service.addDocument("F1", sold(" ", null));
+        flight.setSellingCurrency("AED");
+        service.addDocument("F1", sold("AED", "22.75"));
+        assertThat(flight.getSellingRate()).isEqualByComparingTo("22.75");
+    }
+
+    private BookingDocumentCreateRequest sold(String currency, String rate) {
+        BookingDocumentCreateRequest r = ticket("M1");
+        r.setSellingCurrency(currency);
+        r.setSellingRate(rate == null ? null : new BigDecimal(rate));
+        return r;
+    }
 }

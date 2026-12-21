@@ -17,6 +17,8 @@ public interface AgencySettingRepository extends JpaRepository<AgencySetting, St
 
     boolean existsByKind(AgencySettingKind kind);
 
+    java.util.Optional<AgencySetting> findFirstByKindAndNameIgnoreCase(AgencySettingKind kind, String name);
+
     boolean existsByKindAndNameIgnoreCase(AgencySettingKind kind, String name);
 
     boolean existsByKindAndServiceTypeAndNameIgnoreCase(AgencySettingKind kind, ServiceType serviceType, String name);

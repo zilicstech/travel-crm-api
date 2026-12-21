@@ -36,14 +36,15 @@ public class CancellationController {
     private final CancellationService cancellationService;
 
     @GetMapping
-    @Operation(summary = "The Cancellations tab", description = "OPEN: still needs someone; DUE: due today or earlier; ALL: every cancellation")
+    @Operation(summary = "The Cancellations tab", description = "OPEN: still needs someone; DUE: due today or earlier; ALL: every cancellation. everyone=true: an agent gets every agent's, those they may not change marked viewOnly")
     public ResponseEntity<PagedResponse<CancellationRowResponse>> list(
             @RequestParam(defaultValue = "OPEN") CancellationService.View view,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String assignedTo,
+            @RequestParam(defaultValue = "false") boolean everyone,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return ResponseEntity.ok(cancellationService.list(view, q, assignedTo, PageRequest.of(page, size)));
+        return ResponseEntity.ok(cancellationService.list(view, q, assignedTo, everyone, PageRequest.of(page, size)));
     }
 
     @GetMapping("/{bookingId}")

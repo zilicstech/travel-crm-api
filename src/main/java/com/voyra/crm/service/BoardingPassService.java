@@ -108,7 +108,7 @@ public class BoardingPassService {
     /** Every flight date of one booking with its boarding pass, for the booking page. */
     @Transactional(readOnly = true)
     public List<BoardingPassRowResponse> forBooking(String bookingId) {
-        Booking b = bookingService.findAccessibleBooking(bookingId);
+        Booking b = bookingService.findReadableBooking(bookingId);
         if (b.getType() != BookingType.FLIGHT) {
             return List.of();
         }

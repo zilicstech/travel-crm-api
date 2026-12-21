@@ -69,6 +69,7 @@ public class BookingDocumentService {
                 .build();
         applyTrip(booking, document, request);
         applyTripType(booking, request.getInternationalTrip());
+        applySellingCurrency(booking, request.getSellingCurrency(), request.getSellingRate());
         document.keepForeign(pricing, base);
         java.math.BigDecimal priceBefore = booking.getSellingPrice();
         bookingService.applyVoucher(booking, document, request.getVendorId(), Boolean.TRUE.equals(request.getOverrideCreditLimit()));
@@ -106,6 +107,7 @@ public class BookingDocumentService {
         document.setDetails(com.voyra.crm.util.VoucherDetails.clean(booking.getType(), request.getDetails()));
         applyTrip(booking, document, request);
         applyTripType(booking, request.getInternationalTrip());
+        applySellingCurrency(booking, request.getSellingCurrency(), request.getSellingRate());
         document.setReferenceNumber(request.getReferenceNumber());
         document.setIssuedDate(request.getIssuedDate());
         document.setNotes(request.getNotes());
@@ -355,14 +357,44 @@ public class BookingDocumentService {
                 || international.equals(Boolean.TRUE.equals(booking.getInternationalTrip()))) {
             return;
         }
-        InvoiceLineSource.Invoiced invoiced = bookingService.invoiced(booking.getId());
-        if (invoiced.price().signum() > 0 || !invoiced.voucherIds().isEmpty() || invoiced.unnamedAt() != null
-                || invoiceLineSource.draftOf(booking.getId()) != null) {
+        if (onAnInvoice(booking)) {
             throw new IllegalStateException("This booking is already on an invoice as "
                     + (Boolean.TRUE.equals(booking.getInternationalTrip()) ? "International" : "Domestic")
                     + " - its trip type can't change");
         }
         booking.setInternationalTrip(international);
+    }
+
+    private boolean onAnInvoice(Booking booking) {
+        InvoiceLineSource.Invoiced invoiced = bookingService.invoiced(booking.getId());
+        return invoiced.price().signum() > 0 || !invoiced.voucherIds().isEmpty() || invoiced.unnamedAt() != null
+                || invoiceLineSource.draftOf(booking.getId()) != null;
+    }
+
+    /**
+     * The currency the client is sold the booking in and its rate, asked on its voucher (client 2026-12-21). It is the whole
+     * booking's, because the booking goes on one invoice, and like the trip type it holds still once on one. Show only: every
+     * amount stays in base.
+     */
+    private void applySellingCurrency(Booking booking, String currency, java.math.BigDecimal rate) {
+        if (currency == null) {
+            return;
+        }
+        String code = currency.isBlank() || currency.equalsIgnoreCase(baseCurrency.code()) ? null : currency.toUpperCase(java.util.Locale.ROOT);
+        if (code != null && rate == null) {
+            throw new com.voyra.crm.exception.FieldValidationException("sellingRate", "Enter the rate: what 1 " + code + " is in " + baseCurrency.code());
+        }
+        java.math.BigDecimal next = code == null ? null : rate;
+        boolean same = java.util.Objects.equals(code, booking.getSellingCurrency())
+                && (next == null || booking.getSellingRate() != null && next.compareTo(booking.getSellingRate()) == 0);
+        if (same) {
+            return;
+        }
+        if (onAnInvoice(booking)) {
+            throw new IllegalStateException("This booking is already on an invoice - its selling currency can't change");
+        }
+        booking.setSellingCurrency(code);
+        booking.setSellingRate(next);
     }
 
     private static java.math.BigDecimal gross(BookingDocument d) {

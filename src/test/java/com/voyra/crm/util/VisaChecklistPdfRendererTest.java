@@ -23,7 +23,7 @@ class VisaChecklistPdfRendererTest {
                 new VisaChecklistPdfRenderer.Item("Date of travel", VisaFieldType.DATE, List.of(), true),
                 new VisaChecklistPdfRenderer.Item("Travelled before", VisaFieldType.YES_NO, List.of(), false),
                 new VisaChecklistPdfRenderer.Item("Purpose", VisaFieldType.DROPDOWN, List.of("Tourism", "Business"), true),
-                new VisaChecklistPdfRenderer.Item("Father's name", VisaFieldType.TEXT, List.of(), false))));
+                new VisaChecklistPdfRenderer.Item("Father's name", VisaFieldType.TEXT, List.of(), false)), null));
 
         String t = PdfText.flat(pdf);
         assertThat(t).contains(PdfText.flat("Sky Tours", "MG Road, Pune · hi@sky.test · +91 98765 43210", "VISA CHECKLIST",
@@ -37,7 +37,7 @@ class VisaChecklistPdfRendererTest {
     void aChecklistWithOnlyDetailsAndNoAgencyContactStillReads() {
         byte[] junkLogo = {1, 2, 3};
         String t = PdfText.flat(VisaChecklistPdfRenderer.render(new VisaChecklistPdfRenderer.ChecklistData(null, " ", null,
-                null, junkLogo, "Japan", DAY, List.of(new VisaChecklistPdfRenderer.Item("Occupation", VisaFieldType.TEXT, null, true)))));
+                null, junkLogo, "Japan", DAY, List.of(new VisaChecklistPdfRenderer.Item("Occupation", VisaFieldType.TEXT, null, true)), null)));
 
         assertThat(t).contains(PdfText.flat("Your travel agency", "Details we need from you", "1 item", "Occupation",
                 "Questions? Contact Your travel agency."));
@@ -51,7 +51,7 @@ class VisaChecklistPdfRendererTest {
             logo = in.readAllBytes();
         }
         String t = PdfText.flat(VisaChecklistPdfRenderer.render(new VisaChecklistPdfRenderer.ChecklistData("Sky Tours", null,
-                "+91 1", null, logo, "Kenya", DAY, List.of(new VisaChecklistPdfRenderer.Item("Photo", VisaFieldType.FILE, null, true)))));
+                "+91 1", null, logo, "Kenya", DAY, List.of(new VisaChecklistPdfRenderer.Item("Photo", VisaFieldType.FILE, null, true)), null)));
 
         assertThat(t).contains(PdfText.flat("Sky Tours", "Documents to provide", "Photo", "Contact Sky Tours at +91 1."));
         assertThat(t).doesNotContain(PdfText.flat("Details we need"));
@@ -60,7 +60,7 @@ class VisaChecklistPdfRendererTest {
     @Test
     void aBlankAgencyNameReadsAsYourTravelAgency() {
         assertThat(PdfText.flat(VisaChecklistPdfRenderer.render(new VisaChecklistPdfRenderer.ChecklistData(" ", null, null, null,
-                null, "Japan", DAY, List.of(new VisaChecklistPdfRenderer.Item("Photo", VisaFieldType.FILE, null, true))))))
+                null, "Japan", DAY, List.of(new VisaChecklistPdfRenderer.Item("Photo", VisaFieldType.FILE, null, true)), null))))
                 .contains(PdfText.flat("Questions? Contact Your travel agency."));
     }
 

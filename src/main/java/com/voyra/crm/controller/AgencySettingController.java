@@ -28,21 +28,21 @@ import java.util.List;
 /**
  * Agency-editable configuration - lead sources, travel categories, document types, per-service
  * preferences. Agents may read (every screen that fills a lead or a service needs these lists)
- * but only the owner may add, rename or retire an option.
+ * but only the owner may add, rename or retire an option - except the saved names (airlines, hotels),
+ * which whoever types a voucher adds in place, the accountant included.
  */
 @Slf4j
 @RestController
 @RequestMapping("/api/agency/settings")
 @RequiredArgsConstructor
 @Tag(name = "Agency Settings", description = "Agency-configurable lead sources, travel categories, document types and service preferences")
-@PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT')")
+@PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
 public class AgencySettingController {
 
     private final AgencySettingService agencySettingService;
 
     @PostMapping
-    @PreAuthorize("hasRole('AGENCY_OWNER')")
-    @Operation(summary = "Add an option", description = "Owner-only.")
+    @Operation(summary = "Add an option", description = "Owner-only, except the saved names (AIRLINE, HOTEL): anyone adds one, and a name already there is returned.")
     public ResponseEntity<AgencySettingResponse> create(@Valid @RequestBody AgencySettingCreateRequest request) {
         return ResponseEntity.ok(agencySettingService.create(request));
     }

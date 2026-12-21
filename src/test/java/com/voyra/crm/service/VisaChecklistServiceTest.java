@@ -37,6 +37,8 @@ class VisaChecklistServiceTest {
     @Mock private VisaFieldRepository fieldRepository;
     @Mock private TenantRepository tenantRepository;
     @Mock private AgencyLogoLoader agencyLogoLoader;
+    @Mock private com.voyra.crm.repository.ClientRepository clientRepository;
+    @Mock private com.voyra.crm.repository.MemberRepository memberRepository;
     @InjectMocks private VisaChecklistService service;
 
     private static VisaField field(String id, String label, VisaFieldType type) {
@@ -73,7 +75,7 @@ class VisaChecklistServiceTest {
 
     @Test
     void theCountryIsMatchedIgnoringCaseAndSkippedFieldsAreLeftOff() {
-        VisaChecklistService.ChecklistPdf pdf = service.pdf("  united arab emirates ", "  ", List.of("F2", "unknown"));
+        VisaChecklistService.ChecklistPdf pdf = service.pdf("  united arab emirates ", "  ", List.of("F2", "unknown"), null, null);
 
         assertThat(pdf.fileName()).isEqualTo("visa-checklist-united-arab-emirates.pdf");
         String text = text(pdf.bytes());
@@ -83,10 +85,10 @@ class VisaChecklistServiceTest {
 
     @Test
     void nothingSkippedKeepsEveryFieldAndVisaTypeNarrowsIt() {
-        assertThat(text(service.pdf("United Arab Emirates", null, null).bytes()))
+        assertThat(text(service.pdf("United Arab Emirates", null, null, null, null).bytes()))
                 .contains("Original passport", "Passport scan", "MEDICAL", "Work permit");
 
-        VisaChecklistService.ChecklistPdf tourist = service.pdf("United Arab Emirates", " Tourist ", null);
+        VisaChecklistService.ChecklistPdf tourist = service.pdf("United Arab Emirates", " Tourist ", null, null, null);
         assertThat(tourist.fileName()).isEqualTo("visa-checklist-united-arab-emirates-tourist.pdf");
         assertThat(text(tourist.bytes()))
                 .contains("United Arab Emirates (Tourist) visa", "Passport scan", "MEDICAL")
@@ -95,18 +97,43 @@ class VisaChecklistServiceTest {
 
     @Test
     void aCountryWithoutItsOwnFieldsIsNotFound() {
-        assertThatThrownBy(() -> service.pdf("France", null, null)).isInstanceOf(NotFoundException.class)
+        assertThatThrownBy(() -> service.pdf("France", null, null, null, null)).isInstanceOf(NotFoundException.class)
                 .hasMessage("No visa fields are set up for this country");
-        assertThatThrownBy(() -> service.pdf(null, null, null)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.pdf(null, null, null, null, null)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
     void skippingEverythingIsRefused() {
-        assertThat(text(service.pdf("United Arab Emirates", null, List.of("basic:passport", "basic:pan")).bytes()))
+        assertThat(text(service.pdf("United Arab Emirates", null, List.of("basic:passport", "basic:pan"), null, null).bytes()))
                 .doesNotContain("Original passport").doesNotContain("PAN card copy").contains("Recent passport-size photographs");
         List<String> all = new java.util.ArrayList<>(List.of("F1", "F2", "F3"));
         VisaChecklistService.BASICS.forEach(b -> all.add(b.id()));
-        assertThatThrownBy(() -> service.pdf("United Arab Emirates", null, all))
+        assertThatThrownBy(() -> service.pdf("United Arab Emirates", null, all, null, null))
                 .isInstanceOf(FieldValidationException.class).hasMessage("Keep at least one item on the checklist");
+    }
+
+    /** Client 2026-12-21: the PDF says whom it is for. */
+    @Test
+    void aChosenClientAndTravellerArePrinted() {
+        given(clientRepository.findById("C1")).willReturn(Optional.of(com.voyra.crm.entity.Client.builder().id("C1").name("Ajay Kumar").build()));
+        given(clientRepository.findById("C2")).willReturn(Optional.of(com.voyra.crm.entity.Client.builder().id("C2").name("Acme Travels").build()));
+        given(memberRepository.findByClientIdAndTypeAndIsActiveTrue("C1", com.voyra.crm.enums.MemberType.CLIENT)).willReturn(Optional.of(
+                com.voyra.crm.entity.Member.builder().phone("9876543210").email("ajay@example.test").build()));
+        given(memberRepository.findByMemberIdAndClientId("M2", "C1")).willReturn(Optional.of(
+                com.voyra.crm.entity.Member.builder().name("Priya Kumar").passportNumber("Z1234567").build()));
+        given(memberRepository.findByMemberIdAndClientId("M3", "C1")).willReturn(Optional.of(
+                com.voyra.crm.entity.Member.builder().name("Baby Kumar").build()));
+        String uae = "United Arab Emirates";
+
+        assertThat(text(service.pdf(uae, null, null, "C1", "M2").bytes())).contains("Prepared for Ajay Kumar", "9876543210",
+                "ajay@example.test", "Traveller: Priya Kumar", "Passport Z1234567");
+        assertThat(text(service.pdf(uae, null, null, "C1", "M3").bytes())).contains("Traveller: Baby Kumar").doesNotContain("Passport Z");
+        assertThat(text(service.pdf(uae, null, null, "C2", " ").bytes())).contains("Prepared for Acme Travels").doesNotContain("Traveller:");
+        assertThat(text(service.pdf(uae, null, null, "C2", null).bytes())).contains("Prepared for Acme Travels");
+        assertThat(text(service.pdf(uae, null, null, " ", "M2").bytes())).doesNotContain("Prepared for");
+
+        assertThatThrownBy(() -> service.pdf(uae, null, null, "C9", null)).isInstanceOf(NotFoundException.class).hasMessage("Client not found");
+        assertThatThrownBy(() -> service.pdf(uae, null, null, "C2", "M2")).isInstanceOf(com.voyra.crm.exception.FieldValidationException.class)
+                .hasMessage("That traveller is not one of this client's");
     }
 }

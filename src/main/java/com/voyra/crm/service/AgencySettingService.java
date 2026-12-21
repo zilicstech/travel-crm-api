@@ -6,15 +6,19 @@ import com.voyra.crm.dto.AgencySettingUpdateRequest;
 import com.voyra.crm.entity.AgencySetting;
 import com.voyra.crm.enums.AgencySettingKind;
 import com.voyra.crm.enums.ServiceType;
+import com.voyra.crm.enums.UserType;
 import com.voyra.crm.repository.AgencySettingRepository;
+import com.voyra.crm.security.SecurityContextUtil;
 import com.voyra.crm.util.UniqueIdResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Agency-editable configuration - what used to live only in the frontend's localStorage.
@@ -33,6 +37,16 @@ public class AgencySettingService {
     @Transactional
     public AgencySettingResponse create(AgencySettingCreateRequest request) {
         rejectSupplierWrite(request.getKind());
+        if (request.getKind().isSavedName()) {
+            Optional<AgencySetting> saved = agencySettingRepository.findFirstByKindAndNameIgnoreCase(request.getKind(), request.getName().trim());
+            if (saved.isPresent()) {
+                // someone else typed it first: use theirs, back on if it was switched off
+                saved.get().setIsActive(true);
+                return toResponse(agencySettingRepository.save(saved.get()));
+            }
+        } else if (SecurityContextUtil.getCurrentUserOrThrow().userType() != UserType.AGENCY_OWNER) {
+            throw new AccessDeniedException("Only the owner can add this option");
+        }
         boolean requiresServiceType = request.getKind() == AgencySettingKind.SERVICE_PREFERENCE;
         if (requiresServiceType && request.getServiceType() == null) {
             throw new IllegalArgumentException("serviceType is required for a " + request.getKind() + " setting");

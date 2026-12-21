@@ -162,4 +162,42 @@ class AgencySettingServiceCoverageTest {
 
         verify(repo).delete(custom);
     }
+
+    private static void as(com.voyra.crm.enums.UserType type) {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        new com.voyra.crm.security.CustomUserPrincipal("U1", "user", type, "T1"), null, List.of()));
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void owner() {
+        as(com.voyra.crm.enums.UserType.AGENCY_OWNER);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void signOut() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    /** Whoever types a voucher adds an airline or hotel (client 2026-12-21); a name already there comes back, switched on. */
+    @Test
+    void anyoneAddsAnAirlineOrHotelOnceButOnlyTheOwnerAnythingElse() {
+        as(com.voyra.crm.enums.UserType.ACCOUNTANT);
+        when(repo.findFirstByKindAndNameIgnoreCase(AgencySettingKind.AIRLINE, "Fly91")).thenReturn(Optional.empty());
+        when(repo.findByKindOrderBySortOrderAsc(AgencySettingKind.AIRLINE)).thenReturn(List.of());
+        assertThat(service.create(create(AgencySettingKind.AIRLINE, null, " Fly91 ")).getName()).isEqualTo("Fly91");
+
+        as(com.voyra.crm.enums.UserType.AGENT);
+        AgencySetting off = row("H1", AgencySettingKind.HOTEL, null, "Taj Mahal Palace", 0, false);
+        off.setIsActive(false);
+        when(repo.findFirstByKindAndNameIgnoreCase(AgencySettingKind.HOTEL, "taj mahal palace")).thenReturn(Optional.of(off));
+        when(repo.save(off)).thenReturn(off);
+        AgencySettingResponse saved = service.create(create(AgencySettingKind.HOTEL, null, "taj mahal palace"));
+        assertThat(saved.getId()).isEqualTo("H1");
+        assertThat(saved.getName()).isEqualTo("Taj Mahal Palace");
+        assertThat(saved.getIsActive()).isTrue();
+
+        assertThatThrownBy(() -> service.create(create(AgencySettingKind.LEAD_SOURCE, null, "Expo")))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class).hasMessage("Only the owner can add this option");
+    }
 }

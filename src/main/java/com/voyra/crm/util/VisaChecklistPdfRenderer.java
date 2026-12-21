@@ -54,7 +54,11 @@ public final class VisaChecklistPdfRenderer {
     }
 
     public record ChecklistData(String agencyName, String email, String phone, String address, byte[] agencyLogo,
-                                String country, LocalDate preparedOn, List<Item> items) {
+                                String country, LocalDate preparedOn, List<Item> items, Person person) {
+    }
+
+    /** Whom the checklist was prepared for: the client, and the traveller when one was picked. */
+    public record Person(String client, String phone, String email, String traveller, String passportNumber) {
     }
 
     private VisaChecklistPdfRenderer() {
@@ -68,6 +72,9 @@ public final class VisaChecklistPdfRenderer {
         document.open();
         document.add(header(d));
         document.add(intro(d.country()));
+        if (d.person() != null) {
+            document.add(preparedFor(d.person()));
+        }
         List<Item> documents = d.items().stream().filter(i -> i.type() == VisaFieldType.FILE).toList();
         List<Item> details = d.items().stream().filter(i -> i.type() != VisaFieldType.FILE).toList();
         if (!documents.isEmpty()) {
@@ -127,6 +134,24 @@ public final class VisaChecklistPdfRenderer {
                 font(false, 9, INK), Element.ALIGN_LEFT);
         p.setSpacingBefore(3);
         c.addElement(p);
+        t.addCell(c);
+        return t;
+    }
+
+    private static PdfPTable preparedFor(Person p) {
+        PdfPTable t = new PdfPTable(1);
+        t.setWidthPercentage(100);
+        t.setSpacingBefore(10);
+        PdfPCell c = new PdfPCell();
+        c.setBorderColor(LINE);
+        c.setPadding(8);
+        c.addElement(para("Prepared for " + p.client(), font(true, 10, INK), Element.ALIGN_LEFT));
+        String contact = join("   ·   ", p.phone(), p.email());
+        if (!contact.isEmpty()) c.addElement(para(contact, font(false, 8.5f, MUTED), Element.ALIGN_LEFT));
+        if (p.traveller() != null) {
+            c.addElement(para("Traveller: " + join("   ·   ", p.traveller(), p.passportNumber() == null ? null : "Passport " + p.passportNumber()),
+                    font(false, 9, INK), Element.ALIGN_LEFT));
+        }
         t.addCell(c);
         return t;
     }

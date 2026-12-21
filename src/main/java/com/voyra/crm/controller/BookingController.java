@@ -130,6 +130,9 @@ public class BookingController {
             @RequestParam(value = "remark", required = false) String remark,
             @Parameter(description = "YES or NO: verified by Accounts (marked, or invoiced) or not; TO_VERIFY: not verified, confirmed or completed - paged list only")
             @RequestParam(value = "verified", required = false) String verified,
+            @Parameter(description = "true: an agent gets every agent's bookings, those they may not change marked viewOnly and without "
+                    + "cost or profit; false: only the ones they may change - paged list only")
+            @RequestParam(value = "everyone", required = false, defaultValue = "false") boolean everyone,
             @RequestParam(value = "page", required = false) Integer page,
             @RequestParam(value = "size", required = false) Integer size) {
         Pageable pageable = PageRequestUtil.resolve(page, size);
@@ -137,7 +140,7 @@ public class BookingController {
                 ? bookingService.listBookings(type, status, destination, agentId, vendorId)
                 : bookingService.listBookings(type, status, destination, agentId, vendorId, q, sort, moneyPending,
                         new com.voyra.crm.models.BookingListFilter(bookedFrom, bookedTo, travelFrom, travelTo, clientId, cabin,
-                                purchaseCurrency, paymentStatus, assignedBy, remark, verified), pageable));
+                                purchaseCurrency, paymentStatus, assignedBy, remark, verified), everyone, pageable));
     }
 
     @PostMapping("/verification")
@@ -169,7 +172,7 @@ public class BookingController {
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
-    @Operation(summary = "Booking detail")
+    @Operation(summary = "Booking detail", description = "Any agency user; another agent's booking comes viewOnly, without cost or profit.")
     public ResponseEntity<BookingResponse> getBooking(@PathVariable String id) {
         return ResponseEntity.ok(bookingService.getBooking(id));
     }

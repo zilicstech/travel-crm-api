@@ -96,4 +96,13 @@ public class BookingDocumentCreateRequest implements com.voyra.crm.models.Foreig
             + "Its flat flight details are worked out from them.")
     private java.util.List<VoucherLeg> legs;
 
+
+    @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z]{3}|", message = "Selling currency must be a 3-letter code")
+    @Schema(description = "The currency the client is sold the whole booking in (ISO 4217), shown beside the base price and used by its "
+            + "draft invoice; left out keeps the booking's, blank or the base currency clears it", example = "AED")
+    private String sellingCurrency;
+
+    @jakarta.validation.constraints.DecimalMin(value = "0.0", inclusive = false, message = "Selling rate must be more than 0")
+    @Schema(description = "What 1 unit of sellingCurrency is in base; required when it isn't the base", example = "22.75")
+    private java.math.BigDecimal sellingRate;
 }

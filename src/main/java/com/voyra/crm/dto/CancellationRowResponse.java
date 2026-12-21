@@ -95,4 +95,7 @@ public class CancellationRowResponse {
 
     @Schema(example = "Vikram Rao")
     private String refundProcessedBy;
+
+    @Schema(description = "True when the caller (another agent) may read this booking but not change it; supplier money and charges are left out")
+    private Boolean viewOnly;
 }

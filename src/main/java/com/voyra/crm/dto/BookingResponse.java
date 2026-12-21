@@ -360,4 +360,11 @@ public class BookingResponse {
 
     @Schema(description = "True when marginPercent is below the agency's configured low-margin threshold (FRD US-ACC-6.1)")
     private Boolean lowMargin;
+
+    @Schema(description = "What 1 unit of sellingCurrency is in base; set, the selling price is shown in that currency too", example = "22.75")
+    private BigDecimal sellingRate;
+
+    @Schema(description = "True when the caller (another agent) may read this booking but not change it; its cost, profit, supplier money "
+            + "and files are left out", example = "true")
+    private Boolean viewOnly;
 }

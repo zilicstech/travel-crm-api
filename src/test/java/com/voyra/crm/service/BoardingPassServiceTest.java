@@ -182,7 +182,7 @@ class BoardingPassServiceTest {
     @Test
     void aBookingListsEachFlightDateOnceWithItsBoardingPassAndAnythingElseNone() {
         Booking b = flight("B1", TOMORROW, TOMORROW.plusDays(4), null);
-        when(bookingService.findAccessibleBooking("B1")).thenReturn(b);
+        when(bookingService.findReadableBooking("B1")).thenReturn(b);
         when(documentRepository.findByBookingIdOrderBySortOrderAsc("B1")).thenReturn(List.of(
                 BookingDocument.builder().docType(BookingDocumentType.E_TICKET).details(Map.of("journeyDate", "2026-11-23", "returnDate", "2026-11-30")).build(),
                 BookingDocument.builder().docType(BookingDocumentType.E_TICKET).build(),
@@ -197,9 +197,9 @@ class BoardingPassServiceTest {
         assertThat(rows.get(0).getReason()).isEqualTo("Checks in himself");
         assertThat(rows.get(2).getLeg()).isEqualTo("FLIGHT");
 
-        when(bookingService.findAccessibleBooking("H1")).thenReturn(Booking.builder().id("H1").type(BookingType.HOTEL).build());
+        when(bookingService.findReadableBooking("H1")).thenReturn(Booking.builder().id("H1").type(BookingType.HOTEL).build());
         assertThat(service.forBooking("H1")).isEmpty();
-        when(bookingService.findAccessibleBooking("B9")).thenReturn(flight("B9", null, null, null));
+        when(bookingService.findReadableBooking("B9")).thenReturn(flight("B9", null, null, null));
         assertThat(service.forBooking("B9")).isEmpty();
     }
 

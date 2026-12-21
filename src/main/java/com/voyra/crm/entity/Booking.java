@@ -366,6 +366,10 @@ public class Booking {
     @Column(name = "selling_currency", length = 3)
     private String sellingCurrency;
 
+    /** What 1 unit of the selling currency is in base (client 2026-12-21): show only, and a draft invoice starts at it. */
+    @Column(name = "selling_rate", precision = 18, scale = 6)
+    private BigDecimal sellingRate;
+
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 

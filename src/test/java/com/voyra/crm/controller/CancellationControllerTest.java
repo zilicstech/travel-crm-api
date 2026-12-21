@@ -42,8 +42,8 @@ class CancellationControllerTest {
                 .param("page", "1").param("size", "5").with(as(UserType.AGENT))).andExpect(status().isOk());
         mvc.perform(get("/api/cancellations/B1").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
 
-        verify(cancellationService).list(CancellationService.View.OPEN, null, null, PageRequest.of(0, 20));
-        verify(cancellationService).list(CancellationService.View.DUE, "ajay", "A1", PageRequest.of(1, 5));
+        verify(cancellationService).list(CancellationService.View.OPEN, null, null, false, PageRequest.of(0, 20));
+        verify(cancellationService).list(CancellationService.View.DUE, "ajay", "A1", false, PageRequest.of(1, 5));
         verify(cancellationService).detail("B1");
     }
 

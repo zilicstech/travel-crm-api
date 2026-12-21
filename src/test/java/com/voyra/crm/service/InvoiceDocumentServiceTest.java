@@ -909,4 +909,39 @@ class InvoiceDocumentServiceTest {
         when(invoiceRepository.latestIssuedDate(eq(InvoiceServiceCategory.HOTEL), any())).thenReturn(LocalDate.now().minusDays(1));
         assertThatThrownBy(() -> invoiceDocumentService.issue("I1")).hasMessageContaining("already issued up to");
     }
+
+    private Booking sold(Booking b, String currency, String rate) {
+        b.setSellingCurrency(currency);
+        b.setSellingRate(rate == null ? null : new BigDecimal(rate));
+        return b;
+    }
+
+    /** A booking sold in another currency starts its draft in it, every amount converted; the tax stays on the markup. */
+    @Test
+    void aDraftStartsInTheBookingsSellingCurrency() {
+        twoFlights(sold(flight("B1", 42, "K1", "V1", "107800", "105800"), "AED", "20"), sold(flight("B2", 43, "K1", "V1", "10000", "9000"), "AED", "20.00"));
+
+        InvoiceResponse draft = invoiceDocumentService.createDrafts(List.of("B1", "B2"));
+
+        assertThat(draft.getCurrencyCode()).isEqualTo("AED");
+        assertThat(draft.getFxRateToInr()).isEqualByComparingTo("20");
+        assertThat(draft.getTaxableValue()).isEqualByComparingTo("5890");
+        assertThat(draft.getPassThroughAmount()).isEqualByComparingTo("5740");
+        assertThat(draft.getGstTotal()).isEqualByComparingTo("27.00");
+        assertThat(draft.getGrandTotal()).isEqualByComparingTo("5917.00");
+        assertThat(draft.getGrandTotalInr()).isEqualByComparingTo("118340.00");
+    }
+
+    @Test
+    void bookingsSoldInDifferentCurrenciesOrRatesAreDraftedInBase() {
+        for (Booking second : List.of(flight("B2", 43, "K1", "V1", "10000", "9000"),
+                sold(flight("B2", 43, "K1", "V1", "10000", "9000"), "USD", "20"),
+                sold(flight("B2", 43, "K1", "V1", "10000", "9000"), "AED", null),
+                sold(flight("B2", 43, "K1", "V1", "10000", "9000"), "AED", "21"))) {
+            twoFlights(sold(flight("B1", 42, "K1", "V1", "107800", "105800"), "AED", "20"), second);
+            InvoiceResponse draft = invoiceDocumentService.createDrafts(List.of("B1", "B2"));
+            assertThat(draft.getCurrencyCode()).isEqualTo("INR");
+            assertThat(draft.getGrandTotal()).isEqualByComparingTo("118340.00");
+        }
+    }
 }

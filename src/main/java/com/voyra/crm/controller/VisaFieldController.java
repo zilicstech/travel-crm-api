@@ -63,11 +63,14 @@ public class VisaFieldController {
 
     @GetMapping("/checklist")
     @Operation(summary = "Client checklist PDF for one country",
-            description = "The country's common and own fields as a checklist to send the client; visaType filters to that visa type and skip leaves fields off.")
+            description = "The country's common and own fields as a checklist to send the client; visaType filters to that visa type and skip leaves fields off. "
+                    + "clientId (and memberId, one of their travellers) prints whom it is for.")
     public ResponseEntity<Resource> checklist(@RequestParam("country") String country,
                                               @RequestParam(value = "visaType", required = false) String visaType,
-                                              @RequestParam(value = "skip", required = false) List<String> skip) {
-        VisaChecklistService.ChecklistPdf pdf = checklistService.pdf(country, visaType, skip);
+                                              @RequestParam(value = "skip", required = false) List<String> skip,
+                                              @RequestParam(value = "clientId", required = false) String clientId,
+                                              @RequestParam(value = "memberId", required = false) String memberId) {
+        VisaChecklistService.ChecklistPdf pdf = checklistService.pdf(country, visaType, skip, clientId, memberId);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(pdf.fileName(), StandardCharsets.UTF_8).build().toString())

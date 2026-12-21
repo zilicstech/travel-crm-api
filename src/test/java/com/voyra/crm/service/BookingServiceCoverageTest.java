@@ -1466,7 +1466,7 @@ class BookingServiceCoverageTest {
     void anAgentSeesTheirOwnTheirServicesAndTheirTypesBookingsOnly() {
         as("A1", UserType.AGENT);
         found(booking().build());
-        assertThat(bookingService.getBooking("B1").getId()).isEqualTo("B1");
+        assertThat(bookingService.findAccessibleBooking("B1").getId()).isEqualTo("B1");
         verify(agentRepository, never()).findById("A1");
 
         when(bookingRepository.findById("B2")).thenReturn(Optional.of(booking().id("B2").agentId("A2").serviceType(ServiceType.HOTEL).build()));
@@ -1553,7 +1553,8 @@ class BookingServiceCoverageTest {
                 .isInstanceOf(com.voyra.crm.exception.BookingConflictException.class)
                 .hasMessage("Issue details can be recorded once the booking is confirmed");
 
-        Booking b = booking().id("B2").bookingStatus(BookingStatus.CONFIRMED).platformBookingId("PB1").leadId(null).createdBy("A1").build();
+        Booking b = booking().id("B2").bookingStatus(BookingStatus.CONFIRMED).platformBookingId("PB1").leadId(null).createdBy("A1")
+                .sellingCurrency("USD").sellingRate(new BigDecimal("88")).build();
         found(b);
         when(tenantRepository.findById("T1")).thenReturn(Optional.of(Tenant.builder().id("T1").ownerName("Dana Owner").build()));
         when(agentRepository.findByIdAndTenantId("A2", "T1")).thenReturn(Optional.of(agent("A2", "Vikram", List.of())));
@@ -1574,7 +1575,13 @@ class BookingServiceCoverageTest {
         assertThat(out.getActionedByName()).isNull();
         assertThat(out.getPurchaseCurrency()).isEqualTo("AED");
         assertThat(out.getSellingCurrency()).isNull();
+        // the rate belonged to the currency that was cleared; the same currency again keeps its rate
+        assertThat(out.getSellingRate()).isNull();
         verify(auditService).recordUpdate(eq(com.voyra.crm.enums.AuditEntityType.BOOKING), eq("B2"), any(), any());
+        b.setSellingCurrency("AED");
+        b.setSellingRate(new BigDecimal("22.75"));
+        r.setSellingCurrency("AED");
+        assertThat(bookingService.updateIssueDetails("B2", r).getSellingRate()).isEqualByComparingTo("22.75");
 
         b.setBookingStatus(BookingStatus.COMPLETED);
         when(tenantRepository.findById("T1")).thenReturn(Optional.empty());
@@ -1794,5 +1801,35 @@ class BookingServiceCoverageTest {
 
         assertThat(bookingService.toResponsePublic(b).getDocuments()).singleElement()
                 .satisfies(d -> assertThat(d.getBillApproved()).isFalse());
+    }
+
+    /** Owner ruling 2026-12-21: an agent opens and lists every booking; another agent's comes view only, without its cost. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void anAgentReadsAnotherAgentsBookingWithoutItsCost() {
+        as("A1", UserType.AGENT);
+        Booking own = booking().netCost(new BigDecimal("900")).sellingPrice(new BigDecimal("1000")).build();
+        Booking other = own.toBuilder().id("B2").agentId("A2").serviceType(ServiceType.HOTEL).build();
+        found(own);
+        found(other);
+        when(agentRepository.findById("A1")).thenReturn(Optional.of(agent("A1", "Priya", List.of(ServiceType.VISA))));
+
+        assertThat(bookingService.getBooking("B1").getNetCost()).isEqualByComparingTo("900");
+        BookingResponse seen = bookingService.getBooking("B2");
+        assertThat(seen.getViewOnly()).isTrue();
+        assertThat(seen.getNetCost()).isNull();
+        assertThat(seen.getSellingPrice()).isEqualByComparingTo("1000");
+        assertThatThrownBy(() -> bookingService.findAccessibleBooking("B2")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> bookingService.getBooking("B404")).isInstanceOf(com.voyra.crm.exception.NotFoundException.class)
+                .hasMessage("Booking not found: B404");
+
+        when(bookingRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(own, other)));
+        PagedResponse<BookingResponse> page = bookingService.listBookings(null, null, null, null, null, null, null, false,
+                com.voyra.crm.models.BookingListFilter.NONE, true, PageRequest.of(0, 10));
+        assertThat(page.getContent()).extracting(BookingResponse::getViewOnly).containsExactly(null, true);
+
+        as("T1", UserType.AGENCY_OWNER);
+        assertThat(bookingService.getBooking("B2").getNetCost()).isEqualByComparingTo("900");
     }
 }

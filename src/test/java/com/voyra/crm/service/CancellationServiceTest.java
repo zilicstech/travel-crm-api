@@ -96,6 +96,8 @@ class CancellationServiceTest {
         when(tenantRepository.findById("T1")).thenReturn(Optional.of(Tenant.builder().id("T1").ownerName("Asha Owner").build()));
         when(authorResolver.resolveCurrentAuthor()).thenReturn(new AuthorResolver.AuthorInfo("T1", "Asha Owner"));
         as("T1", UserType.AGENCY_OWNER);
+        when(bookingService.viewOnly()).thenReturn(b -> false);
+        when(bookingService.findReadableBooking(any())).thenAnswer(i -> bookingService.findAccessibleBooking(i.getArgument(0)));
     }
 
     @AfterEach
@@ -158,7 +160,7 @@ class CancellationServiceTest {
         when(requestRepository.findByPlatformBookingIdInOrderByCreatedAtAsc(List.of("PB1"))).thenReturn(List.of(
                 platformRequest("PB1", CancelRequestStatus.REJECTED), platformRequest("PB1", CancelRequestStatus.OPEN)));
 
-        PagedResponse<CancellationRowResponse> page = service.list(CancellationService.View.OPEN, "ajay", "A1", asked);
+        PagedResponse<CancellationRowResponse> page = service.list(CancellationService.View.OPEN, "ajay", "A1", false, asked);
 
         assertThat(page.getTotalElements()).isEqualTo(7);
         CancellationRowResponse first = page.getContent().get(0);
@@ -227,7 +229,7 @@ class CancellationServiceTest {
                 com.voyra.crm.entity.BookingPassenger.builder().bookingId("B2").passengerName("Guest One").build(),
                 com.voyra.crm.entity.BookingPassenger.builder().bookingId("B2").passengerName(null).build(),
                 com.voyra.crm.entity.BookingPassenger.builder().bookingId("B1").passengerName("Not used").build()));
-        List<CancellationRowResponse> rows = service.list(CancellationService.View.ALL, null, null, PageRequest.of(0, 20)).getContent();
+        List<CancellationRowResponse> rows = service.list(CancellationService.View.ALL, null, null, false, PageRequest.of(0, 20)).getContent();
 
         assertThat(rows).extracting(CancellationRowResponse::getSector)
                 .containsExactly("DEL → DXB", null, "HYD → DEL", null, "DEL ⇄ DXB", "? → DXB", "DEL ⇄ DXB");
@@ -249,13 +251,13 @@ class CancellationServiceTest {
         when(agentRepository.findById("A1")).thenReturn(Optional.of(Agent.builder().id("A1").manageableServices(List.of(ServiceType.FLIGHT)).build()));
         when(bookingRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
 
-        assertThat(service.list(CancellationService.View.ALL, " ", " ", PageRequest.of(0, 20)).getContent()).isEmpty();
+        assertThat(service.list(CancellationService.View.ALL, " ", " ", false, PageRequest.of(0, 20)).getContent()).isEmpty();
         verify(agentRepository).findById("A1");
         verify(followUpRepository, never()).findByBookingIdInOrderByDueDateAscCreatedAtAsc(any());
         verify(requestRepository, never()).findByPlatformBookingIdInOrderByCreatedAtAsc(any());
 
         when(agentRepository.findById("A1")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.list(CancellationService.View.ALL, null, null, PageRequest.of(0, 20)))
+        assertThatThrownBy(() -> service.list(CancellationService.View.ALL, null, null, false, PageRequest.of(0, 20)))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -271,12 +273,12 @@ class CancellationServiceTest {
                 followUp("F3", "B3", CancellationFollowUpKind.SCHEDULED_CANCEL, TODAY.minusDays(2), FollowUpStatus.OPEN)));
         when(requestRepository.findByPlatformBookingIdInOrderByCreatedAtAsc(List.of("PB1"))).thenReturn(List.of(platformRequest("PB1", CancelRequestStatus.OPEN)));
 
-        PagedResponse<CancellationRowResponse> first = service.list(CancellationService.View.DUE, null, null, PageRequest.of(0, 2));
+        PagedResponse<CancellationRowResponse> first = service.list(CancellationService.View.DUE, null, null, false, PageRequest.of(0, 2));
         assertThat(first.getContent()).extracting(CancellationRowResponse::getBookingId).containsExactly("B3", "B1");
         assertThat(first.getTotalElements()).isEqualTo(3);
         assertThat(first.getContent().get(0).getStatus()).isEqualTo(CancellationStatus.FOLLOW_UP_REQUIRED);
 
-        PagedResponse<CancellationRowResponse> beyond = service.list(CancellationService.View.DUE, null, null, PageRequest.of(5, 2));
+        PagedResponse<CancellationRowResponse> beyond = service.list(CancellationService.View.DUE, null, null, false, PageRequest.of(5, 2));
         assertThat(beyond.getContent()).isEmpty();
     }
 
@@ -512,5 +514,25 @@ class CancellationServiceTest {
 
     private static com.voyra.crm.dto.VoucherTraveller pax(String name) {
         return com.voyra.crm.dto.VoucherTraveller.builder().name(name).build();
+    }
+
+    /** Owner ruling 2026-12-21: every agent sees every cancellation; one they may not change comes without supplier money. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyoneListsOtherAgentsCancellationsViewOnly() {
+        as("A1", UserType.AGENT);
+        Booking own = booking("B1", BookingStatus.CANCELLED, null);
+        Booking other = booking("B2", BookingStatus.CANCELLED, null);
+        when(bookingService.viewOnly()).thenReturn(b -> b.getId().equals("B2"));
+        when(bookingRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(own, other)));
+
+        List<CancellationRowResponse> rows = service.list(CancellationService.View.ALL, null, null, true, PageRequest.of(0, 20)).getContent();
+
+        assertThat(rows).extracting(CancellationRowResponse::getViewOnly).containsExactly(null, true);
+        assertThat(rows.get(1).getSupplierRefundExpected()).isNull();
+
+        when(bookingService.findAccessibleBooking("B2")).thenReturn(other);
+        assertThat(service.detail("B2").getRow().getViewOnly()).isTrue();
     }
 }

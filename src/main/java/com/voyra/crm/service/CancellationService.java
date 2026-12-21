@@ -85,10 +85,10 @@ public class CancellationService {
     Clock clock = Clock.systemUTC();
 
     @Transactional(readOnly = true)
-    public PagedResponse<CancellationRowResponse> list(View view, String query, String assignedTo, Pageable pageable) {
+    public PagedResponse<CancellationRowResponse> list(View view, String query, String assignedTo, boolean everyone, Pageable pageable) {
         LocalDate today = today();
         String tenantId = SecurityContextUtil.getCurrentUserOrThrow().tenantId();
-        Specification<Booking> spec = Specification.where(scope()).and(switch (view) {
+        Specification<Booking> spec = Specification.where(everyone ? null : scope()).and(switch (view) {
             case ALL -> CancellationSpecifications.onTab(tenantId);
             case OPEN -> CancellationSpecifications.open(tenantId);
             case DUE -> CancellationSpecifications.due(tenantId, today);
@@ -115,17 +115,18 @@ public class CancellationService {
 
     @Transactional(readOnly = true)
     public CancellationDetailResponse detail(String bookingId) {
-        Booking b = bookingService.findAccessibleBooking(bookingId);
+        Booking b = bookingService.findReadableBooking(bookingId);
         List<CancellationFollowUp> followUps = followUpRepository.findByBookingIdOrderByDueDateAscCreatedAtAsc(bookingId);
         List<CancelRequestResponse> requests = b.getPlatformBookingId() == null ? List.of() : requestService.listForCrmBooking(b.getPlatformBookingId());
         CancelRequestStatus newest = requests.isEmpty() ? null : requests.get(requests.size() - 1).status();
-        return CancellationDetailResponse.builder()
+        CancellationDetailResponse detail = CancellationDetailResponse.builder()
                 .row(withPassengers(row(b, newest, followUps, documentRepository.findByBookingIdOrderBySortOrderAsc(bookingId), today()),
                         passengerRepository.findByBookingIdOrderBySortOrderAsc(bookingId)))
                 .followUps(followUps.stream().map(CancellationService::view).toList())
                 .voyraRequests(requests)
                 .activity(activityService.list(bookingId))
                 .build();
+        return bookingService.viewOnly().test(b) ? com.voyra.crm.util.BookingViewOnly.redact(detail) : detail;
     }
 
     /**
@@ -240,11 +241,16 @@ public class CancellationService {
         Map<String, List<com.voyra.crm.entity.BookingPassenger>> pax = ids.isEmpty() ? Map.of()
                 : passengerRepository.findByBookingIdInOrderBySortOrderAsc(ids).stream()
                         .collect(Collectors.groupingBy(com.voyra.crm.entity.BookingPassenger::getBookingId));
+        java.util.function.Predicate<Booking> viewOnly = bookingService.viewOnly();
         return bookings.stream()
-                .map(b -> withPassengers(row(b, b.getPlatformBookingId() == null ? null : newest.get(b.getPlatformBookingId()),
+                .map(b -> viewOnlyRow(viewOnly.test(b), withPassengers(row(b, b.getPlatformBookingId() == null ? null : newest.get(b.getPlatformBookingId()),
                         followUps.getOrDefault(b.getId(), List.of()), documents.getOrDefault(b.getId(), List.of()), today),
-                        pax.getOrDefault(b.getId(), List.of())))
+                        pax.getOrDefault(b.getId(), List.of()))))
                 .toList();
+    }
+
+    private static CancellationRowResponse viewOnlyRow(boolean viewOnly, CancellationRowResponse row) {
+        return viewOnly ? com.voyra.crm.util.BookingViewOnly.redact(row) : row;
     }
 
     /** A booking whose vouchers name nobody (a Voyra hotel) shows the booking's own passengers. */
