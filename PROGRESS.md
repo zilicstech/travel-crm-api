@@ -710,6 +710,17 @@ and New Booking, NULL on older leads; optional in the API, required by the scree
 bank the supplier was paid from, record only). Any voucher of a Miscellaneous booking may name its passengers. Accounts edit
 the accountant remark straight in the bookings list (existing endpoint).
 
+## Client round 21 Dec 2026-12-21 (six points, design `docs/superpowers/specs/2026-12-21-client-round-21-dec-design.md`)
+
+Tenant `V18__client_round_21_dec.sql` (`booking.selling_rate`; past hotel names seeded as saved hotels). **Saved names**:
+`AgencySettingKind.AIRLINE` and `HOTEL`, added by any role that writes bookings (`POST /api/agency/settings`; a name already
+there comes back, reactivated), renamed and removed by the owner. **View only**: an agent may list every booking and
+cancellation (`everyone=true`) and read any booking, its boarding passes and its cancellation; `BookingViewOnly` strips cost,
+profit, charges and files and sets `viewOnly`; every write and every other read still needs access, and such a list can't be
+sorted by cost. **Selling currency**: a voucher sets the booking's `sellingCurrency` and `sellingRate` (display only, locked on
+an invoice, base clears it); draft invoices start in it. **Visa checklist for a client**: `clientId` and `memberId` print who
+it is for. Next tenant migration is V19.
+
 ## Visa expiry follow-ups 2026-12-21 (client document "CRM VISA - Requirements", points 1 and 2)
 
 Tenant `V17__visa_follow_ups.sql` (`visa_follow_up`). `GET /api/visas/expiring` lists cases (an agent's own) whose

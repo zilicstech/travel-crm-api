@@ -57,3 +57,4 @@ hotels per city.
 - Uploaded voucher files may show the cost: `hasFile` reads false and the download stays refused.
 - Hotel seeding skips blank names, names over 150 characters and ones already saved; a name added twice returns the saved one.
 - The voucher form says the selling currency is for the whole booking.
+- An agent's `everyone` list can't be sorted by purchase price (400): the order would give away the hidden costs.
