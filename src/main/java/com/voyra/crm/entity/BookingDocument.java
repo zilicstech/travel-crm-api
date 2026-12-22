@@ -166,6 +166,11 @@ public class BookingDocument implements com.voyra.crm.models.ForeignPricedRecord
     @Column(name = "legs", columnDefinition = "jsonb")
     private java.util.List<com.voyra.crm.dto.VoucherLeg> legs;
 
+    /** An e-ticket's earlier versions, oldest first, one per reissue (TicketReissueService). */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "reissue_history", columnDefinition = "jsonb")
+    private java.util.List<com.voyra.crm.dto.TicketVersion> reissueHistory;
+
     @Column(name = "sort_order", nullable = false)
     @Builder.Default
     private Integer sortOrder = 0;

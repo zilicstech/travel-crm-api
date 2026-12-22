@@ -3,6 +3,7 @@ package com.voyra.crm.service;
 import com.voyra.crm.dto.BookingDocumentCreateRequest;
 import com.voyra.crm.dto.BookingDocumentResponse;
 import com.voyra.crm.dto.TicketReissueRequest;
+import com.voyra.crm.dto.TicketVersion;
 import com.voyra.crm.dto.VoucherLeg;
 import com.voyra.crm.dto.VoucherTraveller;
 import com.voyra.crm.entity.Booking;
@@ -48,6 +49,7 @@ class TicketReissueServiceTest {
     @Mock private BookingDocumentRepository documentRepository;
     @Mock private BookingActivityService activityService;
     @Mock private com.voyra.crm.repository.BookingRepository bookingRepository;
+    @Mock private AuthorResolver authorResolver;
     @InjectMocks private TicketReissueService service;
 
     private static final LocalDate JAN12 = LocalDate.of(2027, 1, 12);
@@ -84,6 +86,77 @@ class TicketReissueServiceTest {
         given(bookingService.draftVoucherIds("B1")).willReturn(Set.of());
         given(documentRepository.findByIdAndBookingId("D1", "B1")).willReturn(Optional.of(ticket));
         given(documentService.updateDocument(eq("B1"), eq("D1"), any())).willReturn(BookingDocumentResponse.builder().id("D1").build());
+        given(authorResolver.resolveCurrentAuthor()).willReturn(new AuthorResolver.AuthorInfo("U1", "Dana"));
+    }
+
+    @Test
+    void aClassChangeOnTheSameDatesIsAReissueAndTheOldTicketIsKeptAboveTheNew() {
+        ticket.setLegs(List.of(leg("DEL", "DXB", JAN12).toBuilder().cabin("Economy").build()));
+        service.reissue("B1", "D1", request(leg("DEL", "DXB", JAN12).toBuilder().cabin("Business").build())
+                .purchasePrice(d("10000")).sellingPrice(d("11000.00")).vendorId("V1").reason(" Upgrade ").build());
+
+        assertThat(edited().getLegs().get(0).getCabin()).isEqualTo("Business");
+        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB Economy → Business; "
+                + "purchase ₹10,000.00 → ₹10,000.00; selling ₹11,000.00 → ₹11,000.00 (Upgrade)");
+        assertThat(ticket.getReissueHistory()).singleElement().satisfies(v -> {
+            assertThat(v.byId()).isEqualTo("U1");
+            assertThat(v.byName()).isEqualTo("Dana");
+            assertThat(v.reason()).isEqualTo("Upgrade");
+            assertThat(v.referenceNumber()).isEqualTo("ABC123");
+            assertThat(v.vendorId()).isEqualTo("V1");
+            assertThat(v.legs()).extracting(VoucherLeg::getCabin).containsExactly("Economy");
+            assertThat(v.travellers()).extracting(VoucherTraveller::getName).containsExactly("Asha");
+            assertThat(v.netCost()).isEqualByComparingTo("10000");
+            assertThat(v.sellingPrice()).isEqualByComparingTo("11000");
+            assertThat(v.reissuedAt()).isNotNull();
+        });
+        // no date moved: the booking's own dates and History are left to the voucher edit
+        org.mockito.Mockito.verify(bookingRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void aSecondReissueAddsBelowTheFirstAndSameDatesSayso() {
+        ticket.setLegs(List.of(leg("DEL", "DXB", JAN12)));
+        TicketVersion first = new TicketVersion(null, "U0", "Asha", null, List.of(), List.of(), "OLD1", "V1", null, null, d("9000"), d("9500"));
+        ticket.setReissueHistory(List.of(first));
+        service.reissue("B1", "D1", request(leg("DEL", "DXB", JAN12).toBuilder().flightNumber("EK 1").build())
+                .purchasePrice(d("10000")).sellingPrice(d("11000")).build());
+        assertThat(ticket.getReissueHistory()).hasSize(2).first().isEqualTo(first);
+        assertThat(ticket.getReissueHistory().get(1).reason()).isNull();
+        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: same dates; "
+                + "purchase ₹10,000.00 → ₹10,000.00; selling ₹11,000.00 → ₹11,000.00");
+    }
+
+    @Test
+    void aReissueMustChangeSomethingAndAnyOneChangeIsEnough() {
+        ticket.setLegs(List.of(leg("DEL", "DXB", JAN12).toBuilder().cabin("Economy").flightNumber("EK 1").airline("Emirates")
+                .departTime("09:00").arriveTime("11:00").build()));
+        java.util.function.Supplier<TicketReissueRequest.TicketReissueRequestBuilder> same = () -> request(leg("DEL", "DXB", JAN12).toBuilder()
+                .cabin(" Economy ").flightNumber("EK 1").airline("Emirates").departTime("09:00").arriveTime("11:00").build())
+                .purchasePrice(d("10000.00")).sellingPrice(d("11000")).vendorId("V1").referenceNumber(" ABC123 ");
+        assertBad("D1", same.get(), "Change something on the ticket - a date, class, flight, time, PNR, supplier or price");
+        assertBad("D1", same.get().vendorId(" ").referenceNumber(null), "Change something on the ticket - a date, class, flight, time, PNR, supplier or price");
+
+        java.util.List<java.util.function.UnaryOperator<VoucherLeg>> legChanges = List.of(
+                l -> l.toBuilder().flightNumber("EK 2").build(), l -> l.toBuilder().airline("IndiGo").build(),
+                l -> l.toBuilder().departTime("10:00").build(), l -> l.toBuilder().arriveTime(null).build());
+        for (java.util.function.UnaryOperator<VoucherLeg> change : legChanges) {
+            TicketReissueRequest base = same.get().build();
+            base.setLegs(List.of(change.apply(base.getLegs().get(0))));
+            service.reissue("B1", "D1", base);
+        }
+        service.reissue("B1", "D1", same.get().referenceNumber("NEW1").build());
+        service.reissue("B1", "D1", same.get().vendorId("V2").build());
+        service.reissue("B1", "D1", same.get().purchasePrice(d("10001")).sellingPrice(d("11001")).build());
+        service.reissue("B1", "D1", same.get().sellingPrice(d("11001")).build());
+        verify(documentService, org.mockito.Mockito.times(8)).updateDocument(eq("B1"), eq("D1"), any());
+        // a ticket without a recorded fare always counts as changed
+        ticket.setSellingPrice(null);
+        service.reissue("B1", "D1", same.get().build());
+        ticket.setSellingPrice(d("11000"));
+        ticket.setNetCost(null);
+        service.reissue("B1", "D1", same.get().build());
+        verify(documentService, org.mockito.Mockito.times(10)).updateDocument(eq("B1"), eq("D1"), any());
     }
 
     private BookingDocumentCreateRequest edited() {
@@ -141,7 +214,7 @@ class TicketReissueServiceTest {
         assertThat(edit.getMarkupValue()).isEqualByComparingTo("625.00"); // 12000 - 500 x 22.75
         assertThat(edit.getReferenceNumber()).isEqualTo("ABC123");
         assertThat(edit.getVendorId()).isEqualTo("V1");
-        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB 12 Jan → 20 Jan, DXB → DEL 18 Jan → 20 Jan; "
+        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB 12 Jan → 20 Jan; DXB → DEL 18 Jan → 20 Jan; "
                 + "purchase ₹0.00 → ₹11,375.00; selling ₹0.00 → ₹12,000.00");
         assertThat(booking.getJourneyDate()).isEqualTo(JAN20);
         assertThat(booking.getReturnDate()).isEqualTo(JAN20);
@@ -209,7 +282,6 @@ class TicketReissueServiceTest {
         assertBad("D1", request(leg("DEL", "DXB", JAN20), leg("DXB", "BOM", JAN20)), route);
         assertBad("D1", request(leg(null, "DXB", JAN20), leg("DXB", "DEL", JAN20)), route);
         assertBad("D1", request(leg("DEL", "DXB", JAN20), leg("DXB", "DEL", null)), "Give every flight its travel date");
-        assertBad("D1", request(leg("DEL", "DXB", JAN12), leg("DXB", "DEL", LocalDate.of(2027, 1, 18))), "Change at least one travel date");
         assertBad("D1", request(leg("DEL", "DXB", JAN20), leg("DXB", "DEL", JAN20)).sellingPrice(d("12499.99")),
                 "The selling price can't be below the purchase price");
 

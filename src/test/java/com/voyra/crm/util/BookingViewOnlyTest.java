@@ -61,10 +61,13 @@ class BookingViewOnlyTest {
         d.setPaymentBank("HDFC");
         d.setPurchaseCurrency("AED");
         d.setReferenceNumber("ABC123");
+        d.setReissueHistory(List.of(new com.voyra.crm.dto.TicketVersion(null, "U1", "Dana", null, List.of(), List.of(), "OLD1", "V1",
+                BigDecimal.TEN, "AED", BigDecimal.TEN, BigDecimal.TEN)));
+        BookingDocumentResponse plain = withEveryAmount(new BookingDocumentResponse());
         BookingResponse b = withEveryAmount(new BookingResponse());
         b.setLowMargin(true);
         b.setPurchaseCurrency("AED");
-        b.setDocuments(List.of(d));
+        b.setDocuments(List.of(d, plain));
 
         BookingResponse seen = BookingViewOnly.redact(b);
 
@@ -79,6 +82,15 @@ class BookingViewOnlyTest {
         assertThat(voucher.getPaymentBank()).isNull();
         assertThat(voucher.getReferenceNumber()).isEqualTo("ABC123");
         assertThat(voucher.getSellingPrice()).isEqualByComparingTo("10");
+        // the ticket before a reissue keeps its fare to the client and loses its cost, like the ticket itself
+        assertThat(voucher.getReissueHistory()).singleElement().satisfies(v -> {
+            assertThat(v.referenceNumber()).isEqualTo("OLD1");
+            assertThat(v.sellingPrice()).isEqualByComparingTo("10");
+            assertThat(v.purchasePrice()).isNull();
+            assertThat(v.purchaseCurrency()).isNull();
+            assertThat(v.netCost()).isNull();
+        });
+        assertThat(seen.getDocuments().get(1).getReissueHistory()).isNull();
     }
 
     /** What was invoiced or refunded after a cancellation is the price less the hidden charges, so none of it may show. */

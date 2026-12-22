@@ -1996,7 +1996,7 @@ public class BookingService {
     static BookingDocumentResponse toDocumentResponse(BookingDocument d, InvoiceLineSource.Invoiced invoiced,
                                                       java.util.Set<String> onDraft, java.util.Set<String> approvedBills) {
         return BookingDocumentResponse.builder()
-                .details(d.getDetails()).travellers(d.getTravellers()).legs(d.getLegs()).invoiced(invoiced.covers(d)).onDraft(onDraft.contains(d.getId()))
+                .details(d.getDetails()).travellers(d.getTravellers()).legs(d.getLegs()).reissueHistory(d.getReissueHistory()).invoiced(invoiced.covers(d)).onDraft(onDraft.contains(d.getId()))
                 .billApproved(d.getSupplierInvoiceId() != null && approvedBills.contains(d.getSupplierInvoiceId()))
                 .id(d.getId()).bookingId(d.getBookingId()).docType(d.getDocType())
                 .referenceNumber(d.getReferenceNumber()).issuedDate(d.getIssuedDate())

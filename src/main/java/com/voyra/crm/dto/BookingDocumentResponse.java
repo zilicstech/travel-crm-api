@@ -119,6 +119,9 @@ public class BookingDocumentResponse {
     @Schema(description = "An air ticket's flights, in order")
     private java.util.List<VoucherLeg> legs;
 
+    @Schema(description = "An e-ticket's earlier versions, oldest first, one per reissue")
+    private java.util.List<TicketVersion> reissueHistory;
+
     @Schema(description = "True once an issued invoice covers this voucher - it can no longer be edited or removed")
     private Boolean invoiced;
 

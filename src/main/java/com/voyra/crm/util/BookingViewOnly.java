@@ -63,6 +63,7 @@ public final class BookingViewOnly {
         d.setMarkupRate(null);
         d.setPurchaseCurrency(null);
         d.setPurchasePrice(null);
+        if (d.getReissueHistory() != null) d.setReissueHistory(d.getReissueHistory().stream().map(com.voyra.crm.dto.TicketVersion::withoutCost).toList());
         d.setPurchaseRate(null);
         d.setPaymentMode(null);
         d.setPaymentRef(null);

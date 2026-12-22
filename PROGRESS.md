@@ -732,6 +732,21 @@ audited on the case). A follow-up keeps the expiry it was about, so an extended 
 sheet sorts by `expiryDate` and the CSV has Visa expiry. The document's A2A reminder was left out (owner). Next tenant
 migration is V18.
 
+## Reissue round 2026-12-22 (client feedback)
+
+- Tenant `V19__ticket_reissue_history.sql`: `booking_document.reissue_history` jsonb, a list of `TicketVersion`
+  (when, by id and name, reason, legs with class, travellers, PNR, supplier id, purchase price and currency, base cost,
+  selling price). `TicketReissueService` appends the ticket as it was before each reissue, under the booking lock.
+- A reissue no longer needs a date change: any change to a date, class, flight no., airline, time, PNR, a different
+  supplier or a price is enough (prices compared by value); with none, 400 "Change something on the ticket - a date,
+  class, flight, time, PNR, supplier or price". The activity line names class changes and says "same dates" when no
+  date moved; the booking's dates and their History entry are left alone then.
+- `BookingDocumentResponse.reissueHistory`; `BookingViewOnly` strips purchase price, currency and cost from it.
+- Frontend: the reissue form has a Class select per flight (Economy, Premium Economy, Business, First); the e-ticket
+  card lists earlier versions greyed above the current one ("Reissued on ... by ...").
+- Money and accounting are unchanged: the reissue is still the ordinary voucher edit.
+- Design `docs/superpowers/specs/2026-12-22-reissue-history-and-class-design.md`.
+
 ## Flight reissue 2026-12-15 (owner ruling B)
 
 `POST /api/bookings/{id}/documents/{docId}/reissue` (`TicketReissueService`): a confirmed, agency-logged flight e-ticket
