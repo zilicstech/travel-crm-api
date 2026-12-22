@@ -45,6 +45,7 @@ public class TicketReissueService {
     private final BookingActivityService activityService;
     private final com.voyra.crm.repository.BookingRepository bookingRepository;
     private final AuthorResolver authorResolver;
+    private final com.voyra.crm.repository.VendorRepository vendorRepository;
 
     @Transactional
     public BookingDocumentResponse reissue(String bookingId, String documentId, TicketReissueRequest request) {
@@ -77,19 +78,19 @@ public class TicketReissueService {
         }
         // a reissue may keep every date (a class change, client 2026-12-22) but must change something
         List<String> moved = new ArrayList<>();
-        boolean legChanged = false;
         for (int i = 0; i < legs.size(); i++) {
             VoucherLeg was = old.get(i);
             VoucherLeg now = legs.get(i);
             List<String> what = new ArrayList<>();
             if (!Objects.equals(was.getTravelDate(), now.getTravelDate())) what.add(day(was) + " → " + day(now));
-            if (!Objects.equals(text(was.getCabin()), text(now.getCabin()))) what.add(text(was.getCabin()) + " → " + text(now.getCabin()));
+            change(what, "", was.getCabin(), now.getCabin());
+            change(what, "airline ", was.getAirline(), now.getAirline());
+            change(what, "flight ", was.getFlightNumber(), now.getFlightNumber());
+            change(what, "departs ", was.getDepartTime(), now.getDepartTime());
+            change(what, "arrives ", was.getArriveTime(), now.getArriveTime());
             if (!what.isEmpty()) moved.add(was.getFrom() + " → " + was.getTo() + " " + String.join(", ", what));
-            legChanged |= !what.isEmpty() || !Objects.equals(text(was.getFlightNumber()), text(now.getFlightNumber()))
-                    || !Objects.equals(text(was.getAirline()), text(now.getAirline()))
-                    || !Objects.equals(text(was.getDepartTime()), text(now.getDepartTime()))
-                    || !Objects.equals(text(was.getArriveTime()), text(now.getArriveTime()));
         }
+        boolean legChanged = !moved.isEmpty();
         boolean foreign = ticket.getPurchaseCurrency() != null && ticket.getPurchaseRate() != null && ticket.getPurchaseRate().signum() > 0;
         BigDecimal purchase = foreign
                 ? request.getPurchasePrice().multiply(ticket.getPurchaseRate()).setScale(2, RoundingMode.HALF_UP)
@@ -101,8 +102,9 @@ public class TicketReissueService {
         String oldPnr = ticket.getReferenceNumber();
         String newPnr = blank(request.getReferenceNumber()) ? oldPnr : request.getReferenceNumber().trim();
         BigDecimal typedBefore = foreign ? ticket.getPurchasePrice() : ticket.getNetCost();
-        boolean changed = legChanged || !Objects.equals(oldPnr, newPnr)
-                || (!blank(request.getVendorId()) && !request.getVendorId().equals(ticket.getVendorId()))
+        boolean newVendor = !blank(request.getVendorId()) && !request.getVendorId().equals(ticket.getVendorId());
+        String oldVendor = ticket.getVendorId();
+        boolean changed = legChanged || !Objects.equals(oldPnr, newPnr) || newVendor
                 || typedBefore == null || request.getPurchasePrice().compareTo(typedBefore) != 0
                 || ticket.getSellingPrice() == null || request.getSellingPrice().compareTo(ticket.getSellingPrice()) != 0;
         if (!changed) {
@@ -132,11 +134,12 @@ public class TicketReissueService {
         BigDecimal oldPurchase = nz(ticket.getNetCost());
         BigDecimal oldSelling = nz(ticket.getSellingPrice());
         BookingDocumentResponse saved = documentService.updateDocument(bookingId, documentId, edit);
-        moveBookingDates(bookingId, old, legs, oldPnr);
+        moveBookingDates(bookingId, old, legs, oldPnr, moved);
 
         activityService.record(bookingId, "TICKET_REISSUED", "Reissued ticket " + Objects.toString(oldPnr, "") + ": "
-                + (moved.isEmpty() ? "same dates" : String.join("; ", moved))
+                + (moved.isEmpty() ? "same flights" : String.join("; ", moved))
                 + (Objects.equals(oldPnr, newPnr) ? "" : "; PNR " + oldPnr + " → " + newPnr)
+                + (newVendor ? "; supplier " + vendorName(oldVendor) + " → " + vendorName(request.getVendorId()) : "")
                 + "; purchase " + money(oldPurchase) + " → " + money(purchase)
                 + "; selling " + money(oldSelling) + " → " + money(request.getSellingPrice())
                 + (blank(request.getReason()) ? "" : " (" + request.getReason().trim() + ")"));
@@ -148,11 +151,16 @@ public class TicketReissueService {
      * The booking's own travel and return dates follow the ticket when they were its old ones (boarding passes, the list
      * and Cancellations read them), and History records the new dates beside the money the voucher edit audits.
      */
-    private void moveBookingDates(String bookingId, List<VoucherLeg> old, List<VoucherLeg> legs, String pnr) {
+    private void moveBookingDates(String bookingId, List<VoucherLeg> old, List<VoucherLeg> legs, String pnr, List<String> moved) {
         Booking booking = bookingRepository.findById(bookingId).orElseThrow();
         List<com.voyra.crm.dto.AuditChange> changes = new ArrayList<>();
+        if (!moved.isEmpty()) { // the voucher edit audits money, PNR and supplier but not the flights
+            changes.add(com.voyra.crm.dto.AuditChange.builder().field("Voucher " + Objects.toString(pnr, "") + ": flights")
+                    .newValue(String.join("; ", moved)).build());
+        }
         if (old.stream().map(VoucherLeg::getTravelDate).toList().equals(legs.stream().map(VoucherLeg::getTravelDate).toList())) {
-            return; // same dates: nothing on the booking moves, and the voucher edit audits the rest
+            bookingService.auditVoucher(booking, changes);
+            return; // same dates: nothing on the booking moves
         }
         changes.add(com.voyra.crm.dto.AuditChange.builder().field("Voucher " + Objects.toString(pnr, "") + ": travel dates")
                 .oldValue(String.join(", ", old.stream().map(TicketReissueService::day).toList()))
@@ -195,6 +203,14 @@ public class TicketReissueService {
 
     private static String day(VoucherLeg leg) {
         return leg.getTravelDate() == null ? "-" : DAY.format(leg.getTravelDate());
+    }
+
+    private static void change(List<String> what, String label, String was, String now) {
+        if (!Objects.equals(text(was), text(now))) what.add(label + text(was) + " → " + text(now));
+    }
+
+    private String vendorName(String id) {
+        return id == null ? "-" : vendorRepository.findById(id).map(com.voyra.crm.entity.Vendor::getName).orElse(id);
     }
 
     private static String text(String s) {

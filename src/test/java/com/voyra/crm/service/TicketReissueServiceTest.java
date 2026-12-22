@@ -50,6 +50,7 @@ class TicketReissueServiceTest {
     @Mock private BookingActivityService activityService;
     @Mock private com.voyra.crm.repository.BookingRepository bookingRepository;
     @Mock private AuthorResolver authorResolver;
+    @Mock private com.voyra.crm.repository.VendorRepository vendorRepository;
     @InjectMocks private TicketReissueService service;
 
     private static final LocalDate JAN12 = LocalDate.of(2027, 1, 12);
@@ -110,12 +111,16 @@ class TicketReissueServiceTest {
             assertThat(v.sellingPrice()).isEqualByComparingTo("11000");
             assertThat(v.reissuedAt()).isNotNull();
         });
-        // no date moved: the booking's own dates and History are left to the voucher edit
+        // no date moved: the booking's own dates stay, and History names the class change
         org.mockito.Mockito.verify(bookingRepository, org.mockito.Mockito.never()).save(any());
+        ArgumentCaptor<List<com.voyra.crm.dto.AuditChange>> audit = ArgumentCaptor.forClass(List.class);
+        verify(bookingService).auditVoucher(eq(booking), audit.capture());
+        assertThat(audit.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField, com.voyra.crm.dto.AuditChange::getNewValue)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Voucher ABC123: flights", "DEL → DXB Economy → Business"));
     }
 
     @Test
-    void aSecondReissueAddsBelowTheFirstAndSameDatesSayso() {
+    void aSecondReissueAddsBelowTheFirstAndNamesTheNewFlight() {
         ticket.setLegs(List.of(leg("DEL", "DXB", JAN12)));
         TicketVersion first = new TicketVersion(null, "U0", "Asha", null, List.of(), List.of(), "OLD1", "V1", null, null, d("9000"), d("9500"));
         ticket.setReissueHistory(List.of(first));
@@ -123,8 +128,22 @@ class TicketReissueServiceTest {
                 .purchasePrice(d("10000")).sellingPrice(d("11000")).build());
         assertThat(ticket.getReissueHistory()).hasSize(2).first().isEqualTo(first);
         assertThat(ticket.getReissueHistory().get(1).reason()).isNull();
-        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: same dates; "
+        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB flight - → EK 1; "
                 + "purchase ₹10,000.00 → ₹10,000.00; selling ₹11,000.00 → ₹11,000.00");
+    }
+
+    @Test
+    void aSupplierOnlyReissueKeepsTheFlightsAndNamesBothSuppliers() {
+        ticket.setLegs(List.of(leg("DEL", "DXB", JAN12)));
+        given(vendorRepository.findById("V1")).willReturn(Optional.of(com.voyra.crm.entity.Vendor.builder().name("Riya Travels").build()));
+        service.reissue("B1", "D1", request(leg("DEL", "DXB", JAN12)).purchasePrice(d("10000")).sellingPrice(d("11000")).vendorId("V2").build());
+        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: same flights; supplier Riya Travels → V2; "
+                + "purchase ₹10,000.00 → ₹10,000.00; selling ₹11,000.00 → ₹11,000.00");
+        verify(bookingService, never()).auditVoucher(any(), org.mockito.ArgumentMatchers.argThat(c -> !c.isEmpty()));
+        // a ticket that had no supplier reads as "-"
+        ticket.setVendorId(null);
+        service.reissue("B1", "D1", request(leg("DEL", "DXB", JAN12)).purchasePrice(d("10000")).sellingPrice(d("11000")).vendorId("V2").build());
+        verify(activityService).record(eq("B1"), eq("TICKET_REISSUED"), org.mockito.ArgumentMatchers.contains("supplier - → V2"));
     }
 
     @Test
@@ -184,7 +203,8 @@ class TicketReissueServiceTest {
         assertThat(edit.getLegs().get(0)).extracting(VoucherLeg::getFrom, VoucherLeg::getTo, VoucherLeg::getTravelDate, VoucherLeg::getFlightNumber,
                 VoucherLeg::getDepartTime).containsExactly("DEL", "DXB", JAN20, "EK 511", "09:30");
         assertThat(edit.getLegs().get(1).getReturnFlight()).isTrue();
-        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB 12 Jan → 20 Jan; PNR ABC123 → XYZ789; "
+        verify(activityService).record("B1", "TICKET_REISSUED", "Reissued ticket ABC123: DEL → DXB 12 Jan → 20 Jan, flight - → EK 511, departs - → 09:30; "
+                + "PNR ABC123 → XYZ789; supplier V1 → V2; "
                 + "purchase ₹10,000.00 → ₹12,500.00; selling ₹11,000.00 → ₹14,000.00 (Client moved the trip)");
         // the booking's own travel date follows (boarding passes, the list and Cancellations read it); History says so
         assertThat(booking.getJourneyDate()).isEqualTo(JAN20);
@@ -195,6 +215,7 @@ class TicketReissueServiceTest {
         verify(bookingService).auditVoucher(eq(booking), audit.capture());
         assertThat(audit.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField, com.voyra.crm.dto.AuditChange::getOldValue,
                 com.voyra.crm.dto.AuditChange::getNewValue).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Voucher ABC123: flights", null, "DEL → DXB 12 Jan → 20 Jan, flight - → EK 511, departs - → 09:30"),
                 org.assertj.core.groups.Tuple.tuple("Voucher ABC123: travel dates", "12 Jan, 18 Jan", "20 Jan, 18 Jan"),
                 org.assertj.core.groups.Tuple.tuple("journeyDate", "2027-01-12", "2027-01-20"));
     }
