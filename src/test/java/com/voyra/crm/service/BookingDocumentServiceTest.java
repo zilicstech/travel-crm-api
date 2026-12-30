@@ -194,6 +194,49 @@ class BookingDocumentServiceTest {
     }
 
     @Test
+    void aMarkupSetOnTheDraftGoesThroughTheBookingAndIsRecordedOnTheVoucher() {
+        stub();
+        org.mockito.Mockito.doAnswer(inv -> {
+            voucher.setMarkupMode(MarkupMode.FLAT);
+            voucher.setMarkupValue(new BigDecimal("650"));
+            voucher.setSellingPrice(new BigDecimal("4650"));
+            return null;
+        }).when(bookingService).changeMarkup(booking, voucher, new BigDecimal("650"));
+
+        service.setMarkup("B1", "D1", new BigDecimal("650"));
+
+        verify(bookingDocumentRepository).save(voucher);
+        org.mockito.ArgumentCaptor<java.util.List<com.voyra.crm.dto.AuditChange>> changes = org.mockito.ArgumentCaptor.forClass(java.util.List.class);
+        verify(bookingService).auditVoucher(org.mockito.ArgumentMatchers.eq(booking), changes.capture());
+        assertThat(changes.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField).contains("Voucher PNR1: selling price");
+    }
+
+    @Test
+    void aMarkupMustBeZeroOrMoreWithTwoDecimalsOnAVoucherNotYetInvoiced() {
+        for (String bad : new String[]{"-1", "10.555"}) {
+            assertThatThrownBy(() -> service.setMarkup("B1", "D1", new BigDecimal(bad)))
+                    .hasMessage("Enter a markup of 0 or more, with at most 2 decimals");
+        }
+        assertThatThrownBy(() -> service.setMarkup("B1", "D1", null)).hasMessage("Enter a markup of 0 or more, with at most 2 decimals");
+        stub();
+        when(bookingDocumentRepository.findByIdAndBookingId("D9", "B1")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.setMarkup("B1", "D9", BigDecimal.TEN)).hasMessage("Document not found: D9");
+        when(bookingService.invoiced("B1")).thenReturn(new InvoiceLineSource.Invoiced(new BigDecimal("4400"), java.util.Set.of("D1"), null));
+        assertThatThrownBy(() -> service.setMarkup("B1", "D1", BigDecimal.TEN))
+                .hasMessage("This voucher is already invoiced - its price is on the invoice");
+        verify(bookingService, never()).changeMarkup(any(), any(), any());
+    }
+
+    @Test
+    void aVoyraTicketsMarkupIsSetFromItsVoyraCard() {
+        stub();
+        booking.setPlatformBookingId("pb-1");
+        assertThatThrownBy(() -> service.setMarkup("B1", "D1", BigDecimal.TEN))
+                .isInstanceOf(com.voyra.crm.exception.BookingConflictException.class)
+                .extracting("code").isEqualTo("MANAGED_FROM_PLATFORM");
+    }
+
+    @Test
     void anInvoicedVouchersBreakdownCannotChange() {
         stub();
         when(bookingService.invoiced("B1")).thenReturn(new InvoiceLineSource.Invoiced(new BigDecimal("4400"), java.util.Set.of("D1"), null));

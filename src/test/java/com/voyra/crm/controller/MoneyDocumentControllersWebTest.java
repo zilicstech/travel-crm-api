@@ -82,6 +82,7 @@ class MoneyDocumentControllersWebTest {
     @MockBean private CreditNoteService creditNoteService;
     @MockBean private InvoiceService invoiceService;
     @MockBean private InvoiceDocumentService invoiceDocumentService;
+    @MockBean private com.voyra.crm.service.InvoiceLineMarkupService invoiceLineMarkupService;
     @MockBean private InvoicePurchaseService invoicePurchaseService;
     @MockBean private TaxEngine taxEngine;
     @MockBean private BaseCurrency baseCurrency;
@@ -172,6 +173,23 @@ class MoneyDocumentControllersWebTest {
         given(invoiceDocumentService.get("abcdefgh-2")).willReturn(InvoiceResponse.builder().build());
         mvc.perform(get("/api/accounts/invoices/abcdefgh-2/pdf").with(as(UserType.ACCOUNTANT)))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("DRAFT-abcdefgh.pdf")));
+    }
+
+    @Test
+    void aDraftLinesMarkupIsSetByTheOwnerOrAccountantAndChecked() throws Exception {
+        given(invoiceLineMarkupService.setLineMarkup("I1", "L1", new BigDecimal("500.50"))).willReturn(InvoiceResponse.builder().id("I1").build());
+        String path = "/api/accounts/invoices/I1/lines/L1/markup";
+        mvc.perform(json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(path), "{\"markup\":500.50}")
+                .with(as(UserType.ACCOUNTANT))).andExpect(status().isOk()).andExpect(jsonPath("$.id").value("I1"));
+        mvc.perform(json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(path), "{\"markup\":-1}")
+                .with(as(UserType.ACCOUNTANT))).andExpect(status().isBadRequest());
+        mvc.perform(json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(path), "{\"markup\":1.234}")
+                .with(as(UserType.ACCOUNTANT))).andExpect(status().isBadRequest());
+        mvc.perform(json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(path), "{}")
+                .with(as(UserType.ACCOUNTANT))).andExpect(status().isBadRequest());
+        mvc.perform(json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(path), "{\"markup\":5}")
+                .with(as(UserType.AGENT))).andExpect(status().isForbidden());
+        verify(invoiceLineMarkupService).setLineMarkup("I1", "L1", new BigDecimal("500.50"));
     }
 
     @Test

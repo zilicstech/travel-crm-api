@@ -1400,6 +1400,60 @@ class BookingServiceCoverageTest {
         assertThat(BookingService.joinReferences(List.of("PNR1", "PNR2"))).isEqualTo("PNR1, PNR2");
     }
 
+    // ---------------------------------------------------------------- markup set on a draft invoice
+
+    @Test
+    void aMarkupSetOnTheDraftMovesOnlyTheSellingSide() {
+        as("AC1", UserType.ACCOUNTANT);
+        InvoiceLineSource source = org.mockito.Mockito.mock(InvoiceLineSource.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(bookingService, "invoiceLineSource", source);
+        when(source.invoiced("B1")).thenReturn(new InvoiceLineSource.Invoiced(BigDecimal.ZERO, java.util.Set.of(), null));
+        Booking b = booking().bookingStatus(BookingStatus.CONFIRMED).netCost(new BigDecimal("10000")).sellingPrice(new BigDecimal("11000"))
+                .commission(BigDecimal.ZERO).markupMode(MarkupMode.PERCENT).markupValue(BigDecimal.TEN).build();
+        BookingDocument v = voucher().netCost(new BigDecimal("10000")).sellingPrice(new BigDecimal("11000"))
+                .markupMode(MarkupMode.PERCENT).markupValue(BigDecimal.TEN).markupCurrency("USD").markupInput(new BigDecimal("12"))
+                .markupRate(new BigDecimal("83")).supplierInvoiceId("SB1").build();
+
+        bookingService.changeMarkup(b, v, new BigDecimal("500"));
+
+        assertThat(v.getMarkupMode()).isEqualTo(MarkupMode.FLAT);
+        assertThat(v.getMarkupValue()).isEqualByComparingTo("500");
+        assertThat(v.getSellingPrice()).isEqualByComparingTo("10500");
+        assertThat(v.getMarkupCurrency()).isNull();
+        assertThat(v.getMarkupInput()).isNull();
+        assertThat(v.getMarkupRate()).isNull();
+        assertThat(v.getSupplierInvoiceId()).isEqualTo("SB1");
+        assertThat(b.getSellingPrice()).isEqualByComparingTo("10500");
+        assertThat(b.getProfit()).isEqualByComparingTo("500");
+        assertThat(b.getMarkupMode()).isEqualTo(MarkupMode.FLAT);
+        assertThat(b.getMarkupValue()).isEqualByComparingTo("500");
+        verify(clientCreditService).assertWithinLimit("C1", new BigDecimal("-500.00"), false);
+        verify(bookingRepository).save(b);
+        verifyNoInteractions(supplierInvoiceService);
+
+        // a Voyra booking's extra moves its price, but the booking's markup stays Voyra's; a pending one raises no alert
+        Booking voyra = booking().platformBookingId("pb-1").netCost(new BigDecimal("10000")).sellingPrice(new BigDecimal("11000"))
+                .markupMode(MarkupMode.FLAT).markupValue(new BigDecimal("1000")).build();
+        bookingService.changeMarkup(voyra, voucher().netCost(new BigDecimal("2000")).sellingPrice(new BigDecimal("2100")).build(), new BigDecimal("300"));
+        assertThat(voyra.getSellingPrice()).isEqualByComparingTo("11200");
+        assertThat(voyra.getMarkupValue()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void aMarkupCannotTakeTheBookingBelowWhatIsInvoicedNorChangeACancelledOne() {
+        InvoiceLineSource source = org.mockito.Mockito.mock(InvoiceLineSource.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(bookingService, "invoiceLineSource", source);
+        when(source.invoiced("B1")).thenReturn(new InvoiceLineSource.Invoiced(new BigDecimal("10800"), java.util.Set.of(), null));
+        Booking b = booking().bookingStatus(BookingStatus.CONFIRMED).netCost(new BigDecimal("10000")).sellingPrice(new BigDecimal("11000")).build();
+        assertThatThrownBy(() -> bookingService.changeMarkup(b, voucher().netCost(new BigDecimal("10000")).sellingPrice(new BigDecimal("11000")).build(),
+                new BigDecimal("500")))
+                .isInstanceOf(IllegalStateException.class).hasMessage("This booking's price is already invoiced - it can't go below that");
+        verify(bookingRepository, never()).save(any());
+
+        assertThatThrownBy(() -> bookingService.changeMarkup(booking().bookingStatus(BookingStatus.CANCELLED).build(), voucher().build(), BigDecimal.ONE))
+                .isInstanceOf(IllegalStateException.class).hasMessage("This booking is cancelled - its price can't change");
+    }
+
     // ---------------------------------------------------------------- commission
 
     @Test

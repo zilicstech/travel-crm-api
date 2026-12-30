@@ -26,6 +26,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -51,6 +52,7 @@ public class InvoiceDocumentController {
 
     private final TaxEngine taxEngine;
     private final InvoiceDocumentService invoiceDocumentService;
+    private final com.voyra.crm.service.InvoiceLineMarkupService invoiceLineMarkupService;
     private final com.voyra.crm.service.InvoicePurchaseService invoicePurchaseService;
     private final com.voyra.crm.service.BaseCurrency baseCurrency;
 
@@ -94,6 +96,15 @@ public class InvoiceDocumentController {
     @Operation(summary = "Replace a draft's header and line list", description = "DRAFT only - replaces every line.")
     public ResponseEntity<InvoiceResponse> update(@PathVariable String id, @Valid @RequestBody InvoiceDraftRequest request) {
         return ResponseEntity.ok(invoiceDocumentService.updateDraft(id, request));
+    }
+
+    @PatchMapping("/{id}/lines/{lineId}/markup")
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'ACCOUNTANT')")
+    @Operation(summary = "Set a draft line's markup", description = "DRAFT only, a voucher line only. The voucher is re-priced at this flat "
+            + "base-currency markup over its cost (selling side only: the cost and supplier bill stay) and the draft is worked out again.")
+    public ResponseEntity<InvoiceResponse> setLineMarkup(@PathVariable String id, @PathVariable String lineId,
+                                                         @Valid @RequestBody com.voyra.crm.dto.InvoiceLineMarkupRequest request) {
+        return ResponseEntity.ok(invoiceLineMarkupService.setLineMarkup(id, lineId, request.getMarkup()));
     }
 
     @DeleteMapping("/{id}")

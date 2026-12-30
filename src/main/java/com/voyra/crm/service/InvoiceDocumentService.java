@@ -213,16 +213,31 @@ public class InvoiceDocumentService {
             draft.setBookingId(rest.get(0));
             Booking primary = bookingRepository.findById(rest.get(0)).orElseThrow();
             draft.setLeadId(primary.getLeadId());
-            List<InvoiceLineItemRequest> lineInputs = rederive(draft, rest, null);
-            List<InvoiceLineItem> lines = recomputeLines(draft, lineInputs);
-            List<InvoiceTax> taxes = recomputeTaxes(draft, taxRequestsOf(draft.getId()));
-            invoiceRepository.save(draft);
-            invoiceLineItemRepository.deleteByInvoiceId(draft.getId());
-            invoiceLineItemRepository.saveAll(lines);
-            invoiceTaxRepository.deleteByInvoiceId(draft.getId());
-            invoiceTaxRepository.saveAll(taxes);
+            rebuild(draft, rest);
             log.info("Booking taken off draft invoice: bookingId={}, invoiceId={}", bookingId, draft.getId());
         }
+    }
+
+    /**
+     * A draft worked out again from its bookings' vouchers, keeping its header, wording and taxes - after a voucher it
+     * bills changed under it (a markup set on the draft, client request 2026-12-30).
+     */
+    @Transactional
+    public InvoiceResponse rebuildDraft(String id) {
+        Invoice draft = findById(id);
+        InvoiceLifecyclePolicy.assertEditable(draft.getStatus());
+        return rebuild(draft, invoiceLineSource.bookingIdsOf(draft));
+    }
+
+    private InvoiceResponse rebuild(Invoice draft, List<String> bookingIds) {
+        List<InvoiceLineItem> lines = recomputeLines(draft, rederive(draft, bookingIds, null));
+        List<InvoiceTax> taxes = recomputeTaxes(draft, taxRequestsOf(draft.getId()));
+        invoiceRepository.save(draft);
+        invoiceLineItemRepository.deleteByInvoiceId(draft.getId());
+        invoiceLineItemRepository.saveAll(lines);
+        invoiceTaxRepository.deleteByInvoiceId(draft.getId());
+        invoiceTaxRepository.saveAll(taxes);
+        return toResponse(draft, lines, taxes);
     }
 
     /** This booking's weight on an invoice: 1 when it bills only this booking. */

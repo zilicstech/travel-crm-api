@@ -1480,6 +1480,43 @@ public class BookingService {
      * The accountant set a voucher's commission ({@code priced} holds the new figures): the booking's profit and the
      * voucher's supplier bill, which must not be approved yet, follow it.
      */
+    /**
+     * A voucher re-priced at a flat markup over its cost (set on a draft invoice, client request 2026-12-30): only the
+     * selling side moves - the booking's price and profit; its cost, supplier bill and the bill's approval stay.
+     */
+    void changeMarkup(Booking booking, BookingDocument voucher, BigDecimal markup) {
+        if (booking.getBookingStatus() == BookingStatus.CANCELLED) {
+            throw new IllegalStateException("This booking is cancelled - its price can't change");
+        }
+        BigDecimal price = nzMoney(voucher.getNetCost()).add(markup).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal delta = price.subtract(nzMoney(voucher.getSellingPrice()));
+        clientCreditService.assertWithinLimit(booking.getClientId(), delta, false);
+        Map<String, String> before = AuditSnapshot.of(booking, AUDITED);
+        voucher.setMarkupMode(MarkupMode.FLAT);
+        voucher.setMarkupValue(markup);
+        voucher.setMarkupCurrency(null);
+        voucher.setMarkupInput(null);
+        voucher.setMarkupRate(null);
+        voucher.setSellingPrice(price);
+        booking.setSellingPrice(booking.getSellingPrice().add(delta));
+        if (booking.getSellingPrice().compareTo(invoicedPrice(booking.getId())) < 0) {
+            throw new IllegalStateException("This booking's price is already invoiced - it can't go below that");
+        }
+        booking.setProfit(computeProfit(booking.getSellingPrice(), booking.getNetCost(), booking.getCommission()));
+        if (booking.getPlatformBookingId() == null) { // a Voyra booking's markup stays Voyra's
+            booking.setMarkupMode(MarkupMode.FLAT);
+            booking.setMarkupValue(markup);
+        }
+        List<AuditChange> changes = AuditSnapshot.diff(before, AuditSnapshot.of(booking, AUDITED));
+        touch(booking);
+        bookingRepository.save(booking);
+        auditService.recordUpdate(AuditEntityType.BOOKING, booking.getId(), labelFor(booking), changes);
+        if (booking.getBookingStatus() == BookingStatus.CONFIRMED) {
+            raiseChangeAlerts(booking, changes);
+        }
+        syncPaymentIfInvoiced(booking);
+    }
+
     void changeCommission(Booking booking, BookingDocument voucher, BookingDocument priced) {
         if (nzMoney(priced.getCommission()).compareTo(nzMoney(voucher.getCommission())) == 0
                 && nzMoney(priced.getSupplierTds()).compareTo(nzMoney(voucher.getSupplierTds())) == 0) {

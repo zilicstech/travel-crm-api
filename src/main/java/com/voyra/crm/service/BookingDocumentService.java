@@ -191,6 +191,27 @@ public class BookingDocumentService {
         return toResponse(document);
     }
 
+    /** A voucher's markup set on its draft invoice (client request 2026-12-30): flat, in base; see {@link BookingService#changeMarkup}. */
+    @Transactional
+    public BookingDocumentResponse setMarkup(String bookingId, String documentId, java.math.BigDecimal markup) {
+        if (markup == null || markup.signum() < 0 || markup.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Enter a markup of 0 or more, with at most 2 decimals");
+        }
+        Booking booking = bookingService.lockForVoucher(bookingId);
+        BookingDocument document = bookingDocumentRepository.findByIdAndBookingId(documentId, bookingId)
+                .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
+        BookingService.checkVoucherWrite(booking, document.getDocType());
+        if (bookingService.invoiced(bookingId).covers(document)) {
+            throw new IllegalStateException("This voucher is already invoiced - its price is on the invoice");
+        }
+        java.util.Map<String, String> before = BookingService.voucherSnapshot(document);
+        bookingService.changeMarkup(booking, document, markup);
+        bookingDocumentRepository.save(document);
+        bookingService.auditVoucher(booking, BookingService.voucherChanges(document, before));
+        log.info("Voucher markup set: bookingId={}, documentId={}, markup={}", bookingId, documentId, markup);
+        return toResponse(document);
+    }
+
     @Transactional(readOnly = true)
     public List<BookingDocumentResponse> listForBooking(String bookingId) {
         bookingService.findAccessibleBooking(bookingId);

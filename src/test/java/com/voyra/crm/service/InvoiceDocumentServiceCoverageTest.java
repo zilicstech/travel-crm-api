@@ -378,6 +378,28 @@ class InvoiceDocumentServiceCoverageTest {
         assertThat(draft.getPassThroughAmount()).isNull();
     }
 
+    @Test
+    void aDraftIsWorkedOutAgainFromItsVouchersAfterOneChangedAndOnlyADraft() {
+        Invoice draft = Invoice.builder().id("I1").bookingId("B2").status(InvoiceLifecycle.DRAFT)
+                .serviceCategory(InvoiceServiceCategory.HOTEL).billingModel(InvoiceBillingModel.PRINCIPAL).build();
+        Booking b2 = booking("B2", 2);
+        when(invoiceRepository.findById("I1")).thenReturn(Optional.of(draft));
+        when(invoiceLineSource.bookingIdsOf(draft)).thenReturn(List.of("B2"));
+        when(bookingRepository.findById("B2")).thenReturn(Optional.of(b2));
+        when(invoiceLineSource.linesFor(b2, InvoiceServiceCategory.HOTEL))
+                .thenReturn(new InvoiceLineSource.Lines(new ArrayList<>(List.of(lineReq("B2", "D2", "Stay", "650.00"))), new BigDecimal("550.00")));
+
+        InvoiceResponse response = service.rebuildDraft("I1");
+
+        assertThat(response.getId()).isEqualTo("I1");
+        assertThat(draft.getTaxableValue()).isEqualByComparingTo("650.00");
+        verify(invoiceLineItemRepository).deleteByInvoiceId("I1");
+        verify(invoiceRepository).save(draft);
+
+        when(invoiceRepository.findById("I2")).thenReturn(Optional.of(Invoice.builder().id("I2").status(InvoiceLifecycle.ISSUED).build()));
+        assertThatThrownBy(() -> service.rebuildDraft("I2")).isInstanceOf(IllegalStateException.class);
+    }
+
     // ------------------------------------------------------------------ weightOf
 
     @Test

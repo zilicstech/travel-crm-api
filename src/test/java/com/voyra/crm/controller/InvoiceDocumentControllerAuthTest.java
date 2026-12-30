@@ -47,6 +47,8 @@ class InvoiceDocumentControllerAuthTest {
     @MockBean
     private InvoiceDocumentService invoiceDocumentService;
     @MockBean
+    private com.voyra.crm.service.InvoiceLineMarkupService invoiceLineMarkupService;
+    @MockBean
     private com.voyra.crm.service.InvoicePurchaseService invoicePurchaseService;
     @MockBean
     private com.voyra.crm.service.BaseCurrency baseCurrency;
