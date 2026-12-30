@@ -2,6 +2,7 @@ package com.voyra.crm.service;
 
 import com.voyra.crm.dto.JournalEntryResponse;
 import com.voyra.crm.dto.JournalLineRequest;
+import com.voyra.crm.dto.JournalLineResponse;
 import com.voyra.crm.dto.JournalPostRequest;
 import com.voyra.crm.entity.JournalEntry;
 import com.voyra.crm.entity.JournalLine;
@@ -222,6 +223,32 @@ class JournalServiceCoverageTest {
                 line("5620", "650", null, null), line("1110", null, "650", null)));
         verify(auditService).recordUpdate(eq(com.voyra.crm.enums.AuditEntityType.JOURNAL_ENTRY), eq("J1"), eq("JNV/5"),
                 eq(List.of(new com.voyra.crm.dto.AuditChange("lines", "Dr 9999  650.00", "Dr 5620 Account 5620 650.00; Cr 1110 Account 1110 650.00"))));
+    }
+
+    @Test
+    void anEditOfOnlyTheClientOrALineNoteIsRecordedWithTheNames() {
+        editable();
+        when(journalLineRepository.findByJournalEntryIdOrderByLineNo("J1")).thenReturn(List.of(
+                JournalLine.builder().id("L1").lineNo(1).accountCode("5620").partyType("CLIENT").partyId("c1")
+                        .debitAmountInr(new BigDecimal("500")).creditAmountInr(BigDecimal.ZERO).build(),
+                JournalLine.builder().id("L2").lineNo(2).accountCode("1110").partyType("CLIENT").partyId("c9")
+                        .debitAmountInr(BigDecimal.ZERO).creditAmountInr(new BigDecimal("500")).narration("  ").build()));
+        account("5620");
+        account("1110");
+        when(partyLedgerWriter.names(any())).thenReturn(java.util.Map.of("c1", "Asha", "c2", "Ravi"));
+        JournalLineRequest debit = line("5620", "500", null, null);
+        debit.setPartyType("CLIENT");
+        debit.setPartyId("c2");
+        JournalLineRequest credit = line("1110", null, "500", null);
+        credit.setNarration(" goodwill ");
+
+        JournalEntryResponse response = service.editManual("J1", editRequest(LocalDate.of(2026, 12, 1), "Bank fee", debit, credit));
+
+        verify(auditService).recordUpdate(eq(com.voyra.crm.enums.AuditEntityType.JOURNAL_ENTRY), eq("J1"), eq("JNV/5"),
+                eq(List.of(new com.voyra.crm.dto.AuditChange("lines",
+                        "Dr 5620 Account 5620 (Asha) 500.00; Cr 1110 Account 1110 (c9) 500.00",
+                        "Dr 5620 Account 5620 (Ravi) 500.00; Cr 1110 Account 1110 500.00 - goodwill"))));
+        assertThat(response.getLines()).extracting(JournalLineResponse::getPartyName).containsExactly("Ravi", null);
     }
 
     @Test

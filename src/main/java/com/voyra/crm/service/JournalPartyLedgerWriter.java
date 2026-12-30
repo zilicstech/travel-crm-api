@@ -24,6 +24,8 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -71,6 +73,20 @@ public class JournalPartyLedgerWriter {
         if (!live) {
             throw new IllegalArgumentException("That " + (client ? "client" : "supplier") + " no longer exists or is inactive");
         }
+    }
+
+    /** Party id to its name for the lines that name one, in two reads (clients, suppliers). */
+    public Map<String, String> names(Collection<JournalLine> lines) {
+        Map<String, String> names = new HashMap<>();
+        List<String> clients = lines.stream().filter(l -> CLIENT.equals(l.getPartyType()) && l.getPartyId() != null).map(JournalLine::getPartyId).distinct().toList();
+        List<String> vendors = lines.stream().filter(l -> VENDOR.equals(l.getPartyType()) && l.getPartyId() != null).map(JournalLine::getPartyId).distinct().toList();
+        if (!clients.isEmpty()) {
+            clientRepository.findAllById(clients).forEach(c -> names.put(c.getId(), c.getName()));
+        }
+        if (!vendors.isEmpty()) {
+            vendorRepository.findAllById(vendors).forEach(v -> names.put(v.getId(), v.getName()));
+        }
+        return names;
     }
 
     /** One party row per line that names a party; the debit and credit follow the line. */

@@ -254,7 +254,10 @@ public class JournalService {
         List<com.voyra.crm.dto.AuditChange> changes = new ArrayList<>();
         change(changes, "entryDate", entry.getEntryDate(), posting.entryDate());
         change(changes, "narration", entry.getNarration(), posting.narration());
-        change(changes, "lines", summary(old), summary(lines));
+        List<JournalLine> both = new ArrayList<>(old);
+        both.addAll(lines);
+        Map<String, String> parties = partyLedgerWriter.names(both);
+        change(changes, "lines", summary(old, parties), summary(lines, parties));
 
         partyLedgerWriter.delete(old.stream().map(JournalLine::getId).toList());
         journalLineRepository.deleteAllInBatch(old);
@@ -268,7 +271,7 @@ public class JournalService {
         partyLedgerWriter.write(entry, lines);
         auditService.recordUpdate(AuditEntityType.JOURNAL_ENTRY, id, entry.getEntryNumber(), changes);
         log.info("Manual journal edited: id={}, number={}", id, entry.getEntryNumber());
-        return toResponse(entry, lines);
+        return toResponse(entry, lines, parties);
     }
 
     private static void change(List<com.voyra.crm.dto.AuditChange> changes, String field, Object before, Object after) {
@@ -277,13 +280,16 @@ public class JournalService {
         }
     }
 
-    /** "Dr 5620 Bank Charges 500.00; Cr 1110 Bank Accounts 500.00" - the lines as History shows them. */
-    private String summary(List<JournalLine> lines) {
+    /** "Dr 1200 Accounts Receivable (Asha) 500.00 - goodwill; Cr 4100 Commission 500.00" - the lines as History shows
+     *  them, party and line note included so an edit of either alone is recorded. */
+    private String summary(List<JournalLine> lines, Map<String, String> parties) {
         return lines.stream().map(l -> {
             boolean debit = l.getDebitAmountInr().signum() > 0;
             String name = ledgerAccountRepository.findByCode(l.getAccountCode()).map(LedgerAccount::getName).orElse("");
-            return (debit ? "Dr " : "Cr ") + l.getAccountCode() + " " + name + " "
-                    + (debit ? l.getDebitAmountInr() : l.getCreditAmountInr()).setScale(2, RoundingMode.HALF_UP).toPlainString();
+            return (debit ? "Dr " : "Cr ") + l.getAccountCode() + " " + name
+                    + (l.getPartyId() == null ? "" : " (" + parties.getOrDefault(l.getPartyId(), l.getPartyId()) + ")") + " "
+                    + (debit ? l.getDebitAmountInr() : l.getCreditAmountInr()).setScale(2, RoundingMode.HALF_UP).toPlainString()
+                    + (l.getNarration() == null || l.getNarration().isBlank() ? "" : " - " + l.getNarration().trim());
         }).collect(Collectors.joining("; "));
     }
 
@@ -330,26 +336,32 @@ public class JournalService {
         return toResponse(entry, journalLineRepository.findByJournalEntryIdOrderByLineNo(entry.getId()));
     }
 
+    private JournalEntryResponse toResponse(JournalEntry entry, List<JournalLine> entryLines) {
+        return toResponse(entry, entryLines, partyLedgerWriter.names(entryLines));
+    }
+
     /** Batch form for the journal register - one line query for every entry, not one per entry. */
     @Transactional(readOnly = true)
     public List<JournalEntryResponse> toResponses(List<JournalEntry> entries) {
         if (entries.isEmpty()) {
             return List.of();
         }
-        Map<String, List<JournalLine>> linesByEntry = journalLineRepository
-                .findByJournalEntryIdIn(entries.stream().map(JournalEntry::getId).toList()).stream()
+        List<JournalLine> all = journalLineRepository.findByJournalEntryIdIn(entries.stream().map(JournalEntry::getId).toList());
+        Map<String, String> parties = partyLedgerWriter.names(all);
+        Map<String, List<JournalLine>> linesByEntry = all.stream()
                 .sorted(Comparator.comparing(JournalLine::getLineNo))
                 .collect(Collectors.groupingBy(JournalLine::getJournalEntryId));
         return entries.stream()
-                .map(e -> toResponse(e, linesByEntry.getOrDefault(e.getId(), List.of())))
+                .map(e -> toResponse(e, linesByEntry.getOrDefault(e.getId(), List.of()), parties))
                 .toList();
     }
 
-    private JournalEntryResponse toResponse(JournalEntry entry, List<JournalLine> entryLines) {
+    private JournalEntryResponse toResponse(JournalEntry entry, List<JournalLine> entryLines, Map<String, String> parties) {
         List<JournalLineResponse> lines = entryLines.stream()
                 .map(l -> JournalLineResponse.builder()
                         .id(l.getId()).lineNo(l.getLineNo()).accountCode(l.getAccountCode())
                         .partyType(l.getPartyType()).partyId(l.getPartyId())
+                        .partyName(l.getPartyId() == null ? null : parties.get(l.getPartyId()))
                         .currencyCode(l.getCurrencyCode()).fxRateToInr(l.getFxRateToInr())
                         .debitAmount(l.getDebitAmount()).creditAmount(l.getCreditAmount())
                         .debitAmountInr(l.getDebitAmountInr()).creditAmountInr(l.getCreditAmountInr())

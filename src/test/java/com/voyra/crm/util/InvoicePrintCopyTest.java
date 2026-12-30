@@ -58,12 +58,15 @@ class InvoicePrintCopyTest {
         assertThat(copy.invoice().getBalanceDue()).isEqualByComparingTo("1663.01");
         assertThat(copy.invoice().getPassThroughAmount()).isNull();
         assertThat(copy.invoice().getGrandTotalInr()).isEqualByComparingTo("141356.00");
-        assertThat(copy.invoice().getPrintNote()).isEqualTo("Reference copy: amounts in USD at 1 USD = INR 85.00. Tax invoice issued in INR.");
+        assertThat(copy.invoice().getPrintNote()).isEqualTo("Reference copy: amounts in USD at 1 USD = INR 85. Tax invoice issued in INR.");
         assertThat(copy.lines().get(0).getTaxableValue()).isEqualByComparingTo("1658.78");
         assertThat(copy.lines().get(0).getCharges()).containsEntry("basic", new BigDecimal("1529.41")).containsEntry("yq", new BigDecimal("105.84"));
         assertThat(copy.lines().get(0).getFareAmount()).isNull();
         assertThat(copy.taxes().get(0).getAmount()).isEqualByComparingTo("4.24");
         assertThat(copy.taxes().get(0).getFlatAmount()).isNull();
+        // the GST actually charged, in base, rides along for the "(INR ...)" beside each part
+        assertThat(copy.taxes().get(0).getPrintBaseCgst()).isEqualByComparingTo("180.00");
+        assertThat(copy.taxes().get(0).getPrintBaseIgst()).isEqualByComparingTo("0.00");
         // the issued invoice is untouched
         assertThat(original.getCurrencyCode()).isEqualTo("INR");
         assertThat(original.getGrandTotal()).isEqualByComparingTo("141356.00");
@@ -87,12 +90,20 @@ class InvoicePrintCopyTest {
     }
 
     @Test
+    void theTypedRateIsShownAsTyped() {
+        InvoicePrintCopy copy = InvoicePrintCopy.of(invoice(), List.of(ticket()), gst(), "USD", new BigDecimal("85.123456"), "INR");
+        assertThat(copy.invoice().getPrintNote()).isEqualTo("Reference copy: amounts in USD at 1 USD = INR 85.123456. Tax invoice issued in INR.");
+    }
+
+    @Test
     void bothLayoutsPrintTheNoteUnderTheTitle() {
         InvoicePrintCopy copy = InvoicePrintCopy.of(invoice(), List.of(ticket()), gst(), "USD", new BigDecimal("85"), "INR");
 
         String air = PdfText.flat(AirInvoicePdfRenderer.write(copy.invoice(), copy.lines(), copy.taxes(), agency(), Map.of(), null, null));
-        assertThat(air).contains(PdfText.flat("Reference copy: amounts in USD at 1 USD = INR 85.00. Tax invoice issued in INR."),
+        assertThat(air).contains(PdfText.flat("Reference copy: amounts in USD at 1 USD = INR 85. Tax invoice issued in INR."),
                 PdfText.flat("Total Amount in USD"), "1663.01");
+        // CGST 2.12 USD is 180.00 charged, not 2.12 x 85 = 180.20
+        assertThat(air).contains(PdfText.flat("(INR 180.00)")).doesNotContain("180.20");
         String general = PdfText.flat(InvoicePdfRenderer.write(copy.invoice(), copy.lines()));
         assertThat(general).contains(PdfText.flat("Reference copy: amounts in USD"));
     }

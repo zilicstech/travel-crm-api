@@ -26,7 +26,7 @@ public record InvoicePrintCopy(Invoice invoice, List<InvoiceLineItem> lines, Lis
         Invoice copy = invoice.toBuilder()
                 .currencyCode(code).fxRateToInr(target)
                 .printNote("Reference copy: amounts in " + code + (code.equals(base) ? "" : " at 1 " + code + " = "
-                        + base + " " + target.setScale(2, RoundingMode.HALF_UP).toPlainString()) + ". Tax invoice issued in "
+                        + base + " " + target.stripTrailingZeros().toPlainString()) + ". Tax invoice issued in "
                         + invoice.getCurrencyCode() + ".")
                 .passThroughAmount(m(invoice.getPassThroughAmount(), k)).subtotal(m(invoice.getSubtotal(), k))
                 .discountTotal(m(invoice.getDiscountTotal(), k)).taxableValue(m(invoice.getTaxableValue(), k))
@@ -45,7 +45,9 @@ public record InvoicePrintCopy(Invoice invoice, List<InvoiceLineItem> lines, Lis
                 .charges(charges(l.getCharges(), k)).build()).toList();
         List<InvoiceTax> copiedTaxes = taxes.stream().map(t -> t.toBuilder()
                 .flatAmount(m(t.getFlatAmount(), k)).cgstAmount(m(t.getCgstAmount(), k)).sgstAmount(m(t.getSgstAmount(), k))
-                .igstAmount(m(t.getIgstAmount(), k)).amount(m(t.getAmount(), k)).build()).toList();
+                .igstAmount(m(t.getIgstAmount(), k)).amount(m(t.getAmount(), k))
+                .printBaseCgst(m(t.getCgstAmount(), invoice.getFxRateToInr())).printBaseSgst(m(t.getSgstAmount(), invoice.getFxRateToInr()))
+                .printBaseIgst(m(t.getIgstAmount(), invoice.getFxRateToInr())).build()).toList();
         return new InvoicePrintCopy(copy, copiedLines, copiedTaxes);
     }
 

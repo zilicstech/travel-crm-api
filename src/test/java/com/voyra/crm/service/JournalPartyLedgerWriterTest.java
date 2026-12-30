@@ -136,6 +136,29 @@ class JournalPartyLedgerWriterTest {
     }
 
     @Test
+    void namesReadEachKindOfPartyOnceAndSkipLinesWithoutOne() {
+        com.voyra.crm.entity.Client asha = new com.voyra.crm.entity.Client();
+        asha.setId("c1");
+        asha.setName("Asha");
+        com.voyra.crm.entity.Vendor hub = new com.voyra.crm.entity.Vendor();
+        hub.setId("v1");
+        hub.setName("Air Hub");
+        when(clientRepository.findAllById(List.of("c1"))).thenReturn(List.of(asha));
+        when(vendorRepository.findAllById(List.of("v1"))).thenReturn(List.of(hub));
+        List<JournalLine> lines = List.of(
+                JournalLine.builder().partyType("CLIENT").partyId("c1").build(),
+                JournalLine.builder().partyType("CLIENT").partyId("c1").build(),
+                JournalLine.builder().partyType("CLIENT").build(),
+                JournalLine.builder().partyType("VENDOR").partyId("v1").build(),
+                JournalLine.builder().partyType("VENDOR").build(),
+                JournalLine.builder().build());
+
+        assertThat(writer.names(lines)).containsExactlyInAnyOrderEntriesOf(java.util.Map.of("c1", "Asha", "v1", "Air Hub"));
+        assertThat(writer.names(List.of(JournalLine.builder().build()))).isEmpty();
+        verify(clientRepository).findAllById(List.of("c1"));
+    }
+
+    @Test
     void deleteRemovesBothLedgersRowsOfTheLines() {
         writer.delete(List.of("L1", "L2"));
         verify(customerLedger).deleteBySourceTypeAndSourceIdIn(LedgerSourceType.JOURNAL, List.of("L1", "L2"));

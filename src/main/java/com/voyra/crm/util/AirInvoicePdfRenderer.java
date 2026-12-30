@@ -348,10 +348,10 @@ public final class AirInvoicePdfRenderer {
             BigDecimal rate = tax.getRatePercent();
             if (nz(tax.getCgstAmount()).signum() != 0 || nz(tax.getSgstAmount()).signum() != 0) {
                 String half = rate != null ? percent(rate.divide(BigDecimal.valueOf(2), 4, RoundingMode.HALF_UP)) : "";
-                rows.add(new String[]{"CGST" + (half.isEmpty() ? "" : " " + half), withBase(tax.getCgstAmount(), invoice, foreign, base)});
-                rows.add(new String[]{"SGST" + (half.isEmpty() ? "" : " " + half), withBase(tax.getSgstAmount(), invoice, foreign, base)});
+                rows.add(new String[]{"CGST" + (half.isEmpty() ? "" : " " + half), withBase(tax.getCgstAmount(), tax.getPrintBaseCgst(), invoice, foreign, base)});
+                rows.add(new String[]{"SGST" + (half.isEmpty() ? "" : " " + half), withBase(tax.getSgstAmount(), tax.getPrintBaseSgst(), invoice, foreign, base)});
             } else if (nz(tax.getIgstAmount()).signum() != 0) {
-                rows.add(new String[]{"IGST" + (rate != null ? " " + percent(rate) : ""), withBase(tax.getIgstAmount(), invoice, foreign, base)});
+                rows.add(new String[]{"IGST" + (rate != null ? " " + percent(rate) : ""), withBase(tax.getIgstAmount(), tax.getPrintBaseIgst(), invoice, foreign, base)});
             } else {
                 rows.add(new String[]{tax.getLabel(), InvoicePdfRenderer.money(tax.getAmount())});
             }
@@ -461,10 +461,12 @@ public final class AirInvoicePdfRenderer {
 
     // ---------------------------------------------------------------- helpers
 
-    /** A tax on an invoice in another currency also shows its base value - GST is returned in base. */
-    private static String withBase(BigDecimal amount, Invoice invoice, String foreign, String base) {
+    /** A tax on an invoice in another currency also shows its base value - GST is returned in base. A reference copy
+     *  carries the issued invoice's own base value ({@code printBase}), which its rounded figure times its rate is not. */
+    private static String withBase(BigDecimal amount, BigDecimal printBase, Invoice invoice, String foreign, String base) {
         String own = InvoicePdfRenderer.money(amount);
-        return foreign == null ? own : own + "  (" + base + " " + InvoicePdfRenderer.money(nz(amount).multiply(invoice.getFxRateToInr())) + ")";
+        BigDecimal inBase = printBase != null ? printBase : nz(amount).multiply(invoice.getFxRateToInr());
+        return foreign == null ? own : own + "  (" + base + " " + InvoicePdfRenderer.money(inBase) + ")";
     }
 
     private static String rate(BigDecimal fx) {

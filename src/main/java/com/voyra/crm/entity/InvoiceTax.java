@@ -83,6 +83,17 @@ public class InvoiceTax {
     @Builder.Default
     private BigDecimal igstAmount = BigDecimal.ZERO;
 
+    /** On a reference copy in another currency ({@code InvoicePrintCopy}): the base value of each GST part, taken from the
+     *  issued invoice so the copy prints the GST actually charged, not the rounded copy figure times its rate. Never stored. */
+    @jakarta.persistence.Transient
+    private BigDecimal printBaseCgst;
+
+    @jakarta.persistence.Transient
+    private BigDecimal printBaseSgst;
+
+    @jakarta.persistence.Transient
+    private BigDecimal printBaseIgst;
+
     @Column(name = "amount", nullable = false, precision = 19, scale = 2)
     @Builder.Default
     private BigDecimal amount = BigDecimal.ZERO;

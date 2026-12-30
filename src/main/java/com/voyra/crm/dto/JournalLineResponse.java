@@ -30,6 +30,9 @@ public class JournalLineResponse {
     @Schema(example = "f47ac10b-58cc-4372-a567-0e02b2c3d479")
     private String partyId;
 
+    @Schema(description = "The client's or supplier's name, when the line names one", example = "Asha Mehta")
+    private String partyName;
+
     @Schema(example = "INR")
     private String currencyCode;
 
