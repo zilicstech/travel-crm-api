@@ -217,7 +217,11 @@ class AccountsControllersWebTest {
         mvc.perform(post("/api/accounts/journals/J1/reverse").param("reason", "typo").with(as(UserType.ACCOUNTANT)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value("J2"));
 
+        mvc.perform(json(put("/api/accounts/journals/J1"), body).with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(json(put("/api/accounts/journals/J1"), body).with(as(UserType.AGENT))).andExpect(status().isForbidden());
+
         verify(journalService).postManual(any());
+        verify(journalService).editManual(eq("J1"), any());
         verify(journalService).get("J1");
     }
 

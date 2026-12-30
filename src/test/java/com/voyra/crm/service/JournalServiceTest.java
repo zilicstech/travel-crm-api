@@ -338,7 +338,7 @@ class JournalServiceTest {
         JournalEntry invoiceJournal = JournalEntry.builder().id("JE9").entryNumber("JNV/2026-27/0009")
                 .sourceType(JournalSourceType.INVOICE).sourceId("INV1")
                 .purpose(JournalPurpose.INVOICE_RAISED_DEFERRED).status(JournalStatus.POSTED).build();
-        when(journalEntryRepository.findById("JE9")).thenReturn(Optional.of(invoiceJournal));
+        when(journalEntryRepository.findByIdForUpdate("JE9")).thenReturn(Optional.of(invoiceJournal));
 
         assertThatThrownBy(() -> journalService.reverseManual("JE9", "oops"))
                 .isInstanceOf(IllegalStateException.class)

@@ -150,6 +150,7 @@ class JournalServiceCoverageTest {
     @Test
     void aManualJournalIsReversedFromItsEndpointWithANullReason() {
         reversible(JournalSourceType.MANUAL);
+        when(journalEntryRepository.findByIdForUpdate("J1")).thenAnswer(inv -> journalEntryRepository.findById("J1"));
 
         JournalEntry reversal = service.reverseManual("J1", null);
 
@@ -161,10 +162,95 @@ class JournalServiceCoverageTest {
     void theManualReverseEndpointNeedsTheEntryAndAShortReason() {
         assertThatThrownBy(() -> service.reverseManual("J9", "x"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Journal entry not found: J9");
-        when(journalEntryRepository.findById("J1")).thenReturn(Optional.of(JournalEntry.builder().id("J1").sourceType(JournalSourceType.MANUAL).build()));
+        when(journalEntryRepository.findByIdForUpdate("J1")).thenReturn(Optional.of(JournalEntry.builder().id("J1").sourceType(JournalSourceType.MANUAL).build()));
         assertThatThrownBy(() -> service.reverseManual("J1", "r".repeat(151)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Keep the reason to 150 characters or fewer");
         verify(journalLineRepository, never()).findByJournalEntryIdOrderByLineNo(any());
+    }
+
+    private JournalEntry editable() {
+        JournalEntry entry = JournalEntry.builder().id("J1").entryNumber("JNV/5").entryDate(LocalDate.of(2026, 12, 1)).financialYear("2026-27")
+                .sourceType(JournalSourceType.MANUAL).purpose(JournalPurpose.MANUAL_ENTRY).narration("Bank fee").status(JournalStatus.POSTED).build();
+        when(journalEntryRepository.findByIdForUpdate("J1")).thenReturn(Optional.of(entry));
+        return entry;
+    }
+
+    private static JournalPostRequest editRequest(LocalDate date, String narration, JournalLineRequest... lines) {
+        JournalPostRequest request = new JournalPostRequest();
+        request.setEntryDate(date);
+        request.setNarration(narration);
+        request.setLines(List.of(lines));
+        return request;
+    }
+
+    @Test
+    void anEditReplacesTheLinesAndPartyRowsKeepsTheNumberAndRecordsHistory() {
+        JournalEntry entry = editable();
+        List<JournalLine> old = List.of(
+                JournalLine.builder().id("L1").lineNo(1).accountCode("5620").debitAmountInr(new BigDecimal("500")).creditAmountInr(BigDecimal.ZERO).build(),
+                JournalLine.builder().id("L2").lineNo(2).accountCode("1110").debitAmountInr(BigDecimal.ZERO).creditAmountInr(new BigDecimal("500")).build());
+        when(journalLineRepository.findByJournalEntryIdOrderByLineNo("J1")).thenReturn(old);
+        account("5620");
+        account("1110");
+        when(ledgerAccountRepository.findByCode("9999")).thenReturn(Optional.empty(), Optional.empty());
+
+        JournalEntryResponse response = service.editManual("J1", editRequest(LocalDate.of(2027, 3, 31), "Bank fee, December",
+                line("5620", "650", null, null), line("1110", null, "650", null)));
+
+        assertThat(response.getId()).isEqualTo("J1");
+        assertThat(response.getEntryNumber()).isEqualTo("JNV/5");
+        assertThat(response.getLines()).extracting(l -> l.getDebitAmountInr().add(l.getCreditAmountInr()).toPlainString()).containsExactly("650.00", "650.00");
+        assertThat(entry.getEntryDate()).isEqualTo(LocalDate.of(2027, 3, 31));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(partyLedgerWriter, journalLineRepository);
+        order.verify(partyLedgerWriter).delete(List.of("L1", "L2"));
+        order.verify(journalLineRepository).deleteAllInBatch(old);
+        order.verify(journalLineRepository).saveAll(any());
+        order.verify(partyLedgerWriter).write(eq(entry), any());
+        ArgumentCaptor<List<com.voyra.crm.dto.AuditChange>> changes = ArgumentCaptor.forClass(List.class);
+        verify(auditService).recordUpdate(eq(com.voyra.crm.enums.AuditEntityType.JOURNAL_ENTRY), eq("J1"), eq("JNV/5"), changes.capture());
+        assertThat(changes.getValue()).extracting(com.voyra.crm.dto.AuditChange::getField, com.voyra.crm.dto.AuditChange::getOldValue, com.voyra.crm.dto.AuditChange::getNewValue)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("entryDate", "2026-12-01", "2027-03-31"),
+                        org.assertj.core.groups.Tuple.tuple("narration", "Bank fee", "Bank fee, December"),
+                        org.assertj.core.groups.Tuple.tuple("lines", "Dr 5620 Account 5620 500.00; Cr 1110 Account 1110 500.00",
+                                "Dr 5620 Account 5620 650.00; Cr 1110 Account 1110 650.00"));
+
+        // the same journal saved unchanged records no change; an account since removed reads without its name
+        when(journalLineRepository.findByJournalEntryIdOrderByLineNo("J1")).thenReturn(List.of(
+                JournalLine.builder().id("L3").accountCode("9999").debitAmountInr(new BigDecimal("650")).creditAmountInr(BigDecimal.ZERO).build()));
+        service.editManual("J1", editRequest(LocalDate.of(2027, 3, 31), "Bank fee, December",
+                line("5620", "650", null, null), line("1110", null, "650", null)));
+        verify(auditService).recordUpdate(eq(com.voyra.crm.enums.AuditEntityType.JOURNAL_ENTRY), eq("J1"), eq("JNV/5"),
+                eq(List.of(new com.voyra.crm.dto.AuditChange("lines", "Dr 9999  650.00", "Dr 5620 Account 5620 650.00; Cr 1110 Account 1110 650.00"))));
+    }
+
+    @Test
+    void onlyAPostedManualJournalInItsOwnYearCanBeEditedAndAnUnbalancedEditChangesNothing() {
+        JournalPostRequest request = editRequest(LocalDate.of(2026, 12, 2), "Fee", line("5620", "10", null, null), line("1110", null, "10", null));
+        assertThatThrownBy(() -> service.editManual("J9", request)).hasMessage("Journal entry not found: J9");
+
+        for (JournalEntry locked : List.of(
+                JournalEntry.builder().id("J1").sourceType(JournalSourceType.INVOICE).status(JournalStatus.POSTED).build(),
+                JournalEntry.builder().id("J1").sourceType(JournalSourceType.MANUAL).status(JournalStatus.REVERSED).build(),
+                JournalEntry.builder().id("J1").sourceType(JournalSourceType.MANUAL).status(JournalStatus.POSTED).reversesEntryId("J0").build())) {
+            when(journalEntryRepository.findByIdForUpdate("J1")).thenReturn(Optional.of(locked));
+            assertThatThrownBy(() -> service.editManual("J1", request))
+                    .isInstanceOf(com.voyra.crm.exception.BookingConflictException.class)
+                    .hasMessageStartingWith("Only a manual journal that is not reversed can be edited")
+                    .extracting("code").isEqualTo("JOURNAL_NOT_EDITABLE");
+        }
+
+        editable();
+        account("5620");
+        account("1110");
+        assertThatThrownBy(() -> service.editManual("J1", editRequest(LocalDate.of(2027, 4, 1), "Fee",
+                line("5620", "10", null, null), line("1110", null, "10", null))))
+                .hasMessage("A journal stays in its financial year (2026-27) - reverse it and post a new one instead");
+        assertThatThrownBy(() -> service.editManual("J1", editRequest(LocalDate.of(2026, 12, 2), "Fee",
+                line("5620", "10", null, null), line("1110", null, "9", null))))
+                .isInstanceOf(IllegalStateException.class).hasMessageStartingWith("Journal entry does not balance");
+        verify(journalLineRepository, never()).deleteAllInBatch(any());
+        verify(partyLedgerWriter, never()).delete(any());
     }
 
     private static JournalLineRequest line(String code, String debit, String credit, String fx) {

@@ -136,6 +136,7 @@ class AgencyControllersWebTest {
         mvc.perform(get("/api/audit-log/" + AuditEntityType.values()[0] + "/E1").with(as(UserType.AGENCY_OWNER))).andExpect(status().isOk());
         // the accountant reads a booking's history (client 2026-12-02), nothing else's; agents read none
         mvc.perform(get("/api/audit-log/BOOKING/B1").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
+        mvc.perform(get("/api/audit-log/JOURNAL_ENTRY/J1").with(as(UserType.ACCOUNTANT))).andExpect(status().isOk());
         mvc.perform(get("/api/audit-log/CLIENT/C1").with(as(UserType.ACCOUNTANT))).andExpect(status().isForbidden());
         mvc.perform(get("/api/audit-log/BOOKING/B1").with(as(UserType.AGENT))).andExpect(status().isForbidden());
 

@@ -63,6 +63,47 @@ public class JournalService {
 
     @Transactional
     public JournalEntry post(JournalPosting posting) {
+        List<JournalLine> lines = buildLines(posting);
+        BigDecimal totalInr = lines.stream().map(JournalLine::getDebitAmountInr).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String entryId = UniqueIdResolver.resolve(journalEntryRepository::existsById);
+        String entryNumber = documentNumberService.next(DocumentKind.JOURNAL, posting.entryDate());
+
+        JournalEntry entry = JournalEntry.builder()
+                .id(entryId)
+                .entryNumber(entryNumber)
+                .entryDate(posting.entryDate())
+                .financialYear(FinancialYear.of(posting.entryDate()))
+                .sourceType(posting.sourceType())
+                .sourceId(posting.sourceId())
+                .purpose(posting.purpose())
+                .narration(posting.narration())
+                .bookingId(posting.bookingId())
+                .branchId(posting.branchId())
+                .status(JournalStatus.POSTED)
+                .createdAt(LocalDateTime.now())
+                .createdBy(currentUserId())
+                .build();
+
+        for (JournalLine line : lines) {
+            line.setJournalEntryId(entryId);
+        }
+
+        // Idempotency (Rule 1.6.3) is the unique index uq_journal_entry_source - no in-code
+        // existence pre-check, matching V21's convention for customer_ledger_entry.
+        journalEntryRepository.save(entry);
+        journalLineRepository.saveAll(lines);
+
+        if (posting.sourceType() == JournalSourceType.MANUAL) {
+            partyLedgerWriter.write(entry, lines);
+            auditService.recordCreate(AuditEntityType.JOURNAL_ENTRY, entry.getId(), entry.getEntryNumber());
+        }
+        log.info("Journal entry posted: id={}, number={}, purpose={}, total={}",
+                entry.getId(), entry.getEntryNumber(), posting.purpose(), totalInr);
+        return entry;
+    }
+
+    /** The posting's lines, checked: two or more, one-sided, known accounts, the control rule, balanced to the paisa. */
+    private List<JournalLine> buildLines(JournalPosting posting) {
         if (posting.lines() == null || posting.lines().size() < 2) {
             throw new IllegalArgumentException("A journal entry needs at least two lines");
         }
@@ -121,42 +162,7 @@ public class JournalService {
             throw new IllegalStateException(
                     "Journal entry does not balance: debits " + totalDebitInr + " vs credits " + totalCreditInr);
         }
-
-        String entryId = UniqueIdResolver.resolve(journalEntryRepository::existsById);
-        String entryNumber = documentNumberService.next(DocumentKind.JOURNAL, posting.entryDate());
-
-        JournalEntry entry = JournalEntry.builder()
-                .id(entryId)
-                .entryNumber(entryNumber)
-                .entryDate(posting.entryDate())
-                .financialYear(FinancialYear.of(posting.entryDate()))
-                .sourceType(posting.sourceType())
-                .sourceId(posting.sourceId())
-                .purpose(posting.purpose())
-                .narration(posting.narration())
-                .bookingId(posting.bookingId())
-                .branchId(posting.branchId())
-                .status(JournalStatus.POSTED)
-                .createdAt(LocalDateTime.now())
-                .createdBy(currentUserId())
-                .build();
-
-        for (JournalLine line : lines) {
-            line.setJournalEntryId(entryId);
-        }
-
-        // Idempotency (Rule 1.6.3) is the unique index uq_journal_entry_source - no in-code
-        // existence pre-check, matching V21's convention for customer_ledger_entry.
-        journalEntryRepository.save(entry);
-        journalLineRepository.saveAll(lines);
-
-        if (posting.sourceType() == JournalSourceType.MANUAL) {
-            partyLedgerWriter.write(entry, lines);
-            auditService.recordCreate(AuditEntityType.JOURNAL_ENTRY, entry.getId(), entry.getEntryNumber());
-        }
-        log.info("Journal entry posted: id={}, number={}, purpose={}, debit={}, credit={}",
-                entry.getId(), entry.getEntryNumber(), posting.purpose(), totalDebitInr, totalCreditInr);
-        return entry;
+        return lines;
     }
 
     @Transactional
@@ -195,7 +201,7 @@ public class JournalService {
      */
     @Transactional
     public JournalEntry reverseManual(String entryId, String reason) {
-        JournalEntry original = journalEntryRepository.findById(entryId)
+        JournalEntry original = journalEntryRepository.findByIdForUpdate(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("Journal entry not found: " + entryId));
         if (reason != null && reason.length() > 150) {
             throw new IllegalArgumentException("Keep the reason to 150 characters or fewer");
@@ -222,6 +228,67 @@ public class JournalService {
     /** The manual-journal HTTP endpoint's entry point - converts the validated request DTO into the internal posting model and reports back. */
     @Transactional
     public JournalEntryResponse postManual(JournalPostRequest request) {
+        return toResponse(post(manualPosting(request)));
+    }
+
+    /**
+     * Edits a manual journal in place (owner ruling 2026-12-30, Appendix B): MANUAL, POSTED and not a reversal, in its
+     * own financial year, under a row lock. It keeps its id and number; its lines and party ledger rows are replaced and
+     * History records the old and new date, narration and lines.
+     */
+    @Transactional
+    public JournalEntryResponse editManual(String id, JournalPostRequest request) {
+        JournalEntry entry = journalEntryRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("Journal entry not found: " + id));
+        if (entry.getSourceType() != JournalSourceType.MANUAL || entry.getStatus() != JournalStatus.POSTED || entry.getReversesEntryId() != null) {
+            throw new com.voyra.crm.exception.BookingConflictException("JOURNAL_NOT_EDITABLE",
+                    "Only a manual journal that is not reversed can be edited - change a system journal through its document", Map.of());
+        }
+        JournalPosting posting = manualPosting(request);
+        if (!FinancialYear.of(posting.entryDate()).equals(entry.getFinancialYear())) {
+            throw new IllegalArgumentException("A journal stays in its financial year (" + entry.getFinancialYear()
+                    + ") - reverse it and post a new one instead");
+        }
+        List<JournalLine> lines = buildLines(posting);
+        List<JournalLine> old = journalLineRepository.findByJournalEntryIdOrderByLineNo(id);
+        List<com.voyra.crm.dto.AuditChange> changes = new ArrayList<>();
+        change(changes, "entryDate", entry.getEntryDate(), posting.entryDate());
+        change(changes, "narration", entry.getNarration(), posting.narration());
+        change(changes, "lines", summary(old), summary(lines));
+
+        partyLedgerWriter.delete(old.stream().map(JournalLine::getId).toList());
+        journalLineRepository.deleteAllInBatch(old);
+        lines.forEach(l -> l.setJournalEntryId(id));
+        entry.setEntryDate(posting.entryDate());
+        entry.setNarration(posting.narration());
+        entry.setBookingId(posting.bookingId());
+        entry.setBranchId(posting.branchId());
+        journalEntryRepository.save(entry);
+        journalLineRepository.saveAll(lines);
+        partyLedgerWriter.write(entry, lines);
+        auditService.recordUpdate(AuditEntityType.JOURNAL_ENTRY, id, entry.getEntryNumber(), changes);
+        log.info("Manual journal edited: id={}, number={}", id, entry.getEntryNumber());
+        return toResponse(entry, lines);
+    }
+
+    private static void change(List<com.voyra.crm.dto.AuditChange> changes, String field, Object before, Object after) {
+        if (!java.util.Objects.equals(before, after)) {
+            changes.add(new com.voyra.crm.dto.AuditChange(field, String.valueOf(before), String.valueOf(after)));
+        }
+    }
+
+    /** "Dr 5620 Bank Charges 500.00; Cr 1110 Bank Accounts 500.00" - the lines as History shows them. */
+    private String summary(List<JournalLine> lines) {
+        return lines.stream().map(l -> {
+            boolean debit = l.getDebitAmountInr().signum() > 0;
+            String name = ledgerAccountRepository.findByCode(l.getAccountCode()).map(LedgerAccount::getName).orElse("");
+            return (debit ? "Dr " : "Cr ") + l.getAccountCode() + " " + name + " "
+                    + (debit ? l.getDebitAmountInr() : l.getCreditAmountInr()).setScale(2, RoundingMode.HALF_UP).toPlainString();
+        }).collect(Collectors.joining("; "));
+    }
+
+    /** A typed manual journal checked and turned into a posting: always MANUAL / MANUAL_ENTRY, no negatives, parties per account. */
+    private JournalPosting manualPosting(JournalPostRequest request) {
         // A manual entry is always MANUAL / MANUAL_ENTRY: a caller-chosen source type would skip
         // the control-account guard in post() and pass the entry off as a system document.
         if (request.getSourceType() != null && request.getSourceType() != JournalSourceType.MANUAL
@@ -247,10 +314,9 @@ public class JournalService {
                         l.getFxRateToInr() != null ? l.getFxRateToInr() : BigDecimal.ONE,
                         nz(l.getDebitAmount()), nz(l.getCreditAmount()), l.getNarration()))
                 .toList();
-        JournalPosting posting = new JournalPosting(request.getEntryDate(), JournalSourceType.MANUAL,
+        return new JournalPosting(request.getEntryDate(), JournalSourceType.MANUAL,
                 null, JournalPurpose.MANUAL_ENTRY, request.getNarration(),
                 request.getBookingId(), request.getBranchId(), lines);
-        return toResponse(post(posting));
     }
 
     @Transactional(readOnly = true)

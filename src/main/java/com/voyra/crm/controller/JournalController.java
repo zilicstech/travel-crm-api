@@ -13,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -39,6 +40,13 @@ public class JournalController {
     @Operation(summary = "Post a manual journal entry", description = "Always posted as MANUAL / MANUAL_ENTRY (any other sourceType or purpose is refused). No control account, no negative amounts; debits must equal credits exactly.")
     public ResponseEntity<JournalEntryResponse> post(@Valid @RequestBody JournalPostRequest request) {
         return ResponseEntity.ok(journalService.postManual(request));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Edit a manual journal in place", description = "MANUAL, POSTED and not a reversal (else 409 JOURNAL_NOT_EDITABLE), "
+            + "same financial year, same rules as posting. Keeps its id and number; lines and party ledger rows are replaced and the change is audited.")
+    public ResponseEntity<JournalEntryResponse> edit(@PathVariable String id, @Valid @RequestBody JournalPostRequest request) {
+        return ResponseEntity.ok(journalService.editManual(id, request));
     }
 
     @GetMapping("/{id}")

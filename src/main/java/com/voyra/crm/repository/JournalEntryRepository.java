@@ -32,4 +32,9 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Stri
     List<JournalEntry> findBySourceIdOrderByEntryDateAscEntryNumberAsc(String sourceId);
 
     List<JournalEntry> findByStatus(JournalStatus status);
+
+    /** Row lock for editing or reversing a manual journal, so the two cannot interleave. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select e from JournalEntry e where e.id = :id")
+    Optional<JournalEntry> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") String id);
 }
