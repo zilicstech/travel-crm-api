@@ -284,6 +284,15 @@ class JournalServiceCoverageTest {
     }
 
     @Test
+    void aManualEntryOnAnUnknownAccountIsRefused() {
+        JournalPostRequest unknown = new JournalPostRequest();
+        unknown.setLines(List.of(line("9999", "5", null, null)));
+        when(ledgerAccountRepository.findByCode("9999")).thenReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> service.postManual(unknown)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown ledger account code: 9999");
+    }
+
+    @Test
     void aManualEntryAtTheDefaultRateIsPostedAndAudited() {
         account("1100");
         account("3100");

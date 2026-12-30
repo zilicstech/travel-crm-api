@@ -86,6 +86,7 @@ class EntitlementInterceptorTest {
     @MockBean private PlatformSettingService platformSettingService;
     @MockBean private TaxEngine taxEngine;
     @MockBean private InvoiceDocumentService invoiceDocumentService;
+    @MockBean private com.voyra.crm.service.InvoiceLineMarkupService invoiceLineMarkupService;
     @MockBean private InvoicePurchaseService invoicePurchaseService;
     @MockBean private BaseCurrency baseCurrency;
 
