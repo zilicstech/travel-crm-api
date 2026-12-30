@@ -976,6 +976,48 @@ class InvoiceDocumentServiceCoverageTest {
     }
 
     @Test
+    void anIssuedInvoicePrintsInAnotherCurrencyAndBadAsksAreRefused() {
+        Invoice inv = printable(InvoiceServiceCategory.HOTEL);
+        when(invoiceRepository.findById("I1")).thenReturn(Optional.of(inv));
+        when(invoiceLineItemRepository.findByInvoiceIdOrderBySortOrderAsc("I1")).thenReturn(List.of(line("L1", "B1", "D1", "1000.00")));
+        when(tenantRepository.findById("T1")).thenReturn(Optional.of(agency()));
+
+        assertThat(isPdf(service.getPdf("I1", " usd ", new BigDecimal("85")))).isTrue();
+        assertThat(inv.getCurrencyCode()).isEqualTo("INR"); // nothing saved on the invoice
+        assertThatThrownBy(() -> service.getPdf("I1", "USD", null)).hasMessage("Give both the currency and its rate");
+        assertThatThrownBy(() -> service.getPdf("I1", null, BigDecimal.TEN)).hasMessage("Give both the currency and its rate");
+        assertThatThrownBy(() -> service.getPdf("I1", "US", BigDecimal.TEN)).hasMessage("Unknown currency US");
+        assertThatThrownBy(() -> service.getPdf("I1", "ZZZ", BigDecimal.TEN)).hasMessage("Unknown currency ZZZ");
+        assertThatThrownBy(() -> service.getPdf("I1", "INR", BigDecimal.ONE)).hasMessage("The invoice is already in INR");
+        assertThatThrownBy(() -> service.getPdf("I1", "USD", BigDecimal.ZERO)).hasMessage("Enter a rate above 0, with at most 6 decimals");
+        assertThatThrownBy(() -> service.getPdf("I1", "USD", new BigDecimal("85.1234567"))).hasMessage("Enter a rate above 0, with at most 6 decimals");
+        inv.setStatus(InvoiceLifecycle.DRAFT);
+        assertThatThrownBy(() -> service.getPdf("I1", "USD", BigDecimal.TEN)).hasMessage("A draft prints in its own currency - change it on the draft");
+        inv.setStatus(InvoiceLifecycle.CANCELLED);
+        assertThatThrownBy(() -> service.getPdf("I1", "USD", BigDecimal.TEN))
+                .isInstanceOf(com.voyra.crm.exception.BookingConflictException.class).hasMessage("This invoice is cancelled");
+    }
+
+    @Test
+    void anAgentReadsTheInvoiceOfABookingTheyHandleThoughItNamesAnotherAgent() {
+        signInAs("A2", UserType.AGENT);
+        Invoice inv = printable(InvoiceServiceCategory.HOTEL);
+        when(invoiceRepository.findById("I1")).thenReturn(Optional.of(inv));
+        when(invoiceLineSource.bookingIdsOf(inv)).thenReturn(List.of("B1"));
+        Booking mine = booking("B1", 1);
+        mine.setAgentId("A2");
+        when(bookingRepository.findAllById(List.of("B1"))).thenReturn(List.of(mine));
+        when(agentRepository.findById("A2")).thenReturn(Optional.empty());
+        assertThat(service.get("I1").getId()).isEqualTo("I1");
+
+        Booking theirs = booking("B1", 1);
+        theirs.setAgentId("A9");
+        when(bookingRepository.findAllById(List.of("B1"))).thenReturn(List.of(theirs));
+        when(agentRepository.findById("A2")).thenReturn(Optional.of(Agent.builder().id("A2").manageableServices(List.of()).build()));
+        assertThatThrownBy(() -> service.get("I1")).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void aGeneralInvoicePrintsTheCostItPassesThroughAndTheBookingRefs() {
         Invoice inv = printable(InvoiceServiceCategory.MISCELLANEOUS);
         when(invoiceRepository.findById("I1")).thenReturn(Optional.of(inv));

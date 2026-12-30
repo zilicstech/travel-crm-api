@@ -134,10 +134,12 @@ public class InvoiceDocumentController {
     }
 
     @GetMapping("/{id}/pdf")
-    @Operation(summary = "Render this invoice as a PDF", description = "Rendered on demand from figures already frozen at issue - never re-reads a tax rate.")
-    public ResponseEntity<byte[]> pdf(@PathVariable String id) {
+    @Operation(summary = "Render this invoice as a PDF", description = "Rendered on demand from figures already frozen at issue - never re-reads a tax rate. "
+            + "With currency and rate (1 unit in base), an issued invoice prints as a reference copy in that currency; nothing is saved.")
+    public ResponseEntity<byte[]> pdf(@PathVariable String id, @RequestParam(required = false) String currency,
+                                      @RequestParam(required = false) java.math.BigDecimal rate) {
         InvoiceResponse invoice = invoiceDocumentService.get(id);
-        byte[] pdf = invoiceDocumentService.getPdf(id);
+        byte[] pdf = invoiceDocumentService.getPdf(id, currency, rate);
         String filename = (invoice.getInvoiceNumber() != null ? invoice.getInvoiceNumber() : "DRAFT-" + id.substring(0, 8)).replace("/", "-") + ".pdf";
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)

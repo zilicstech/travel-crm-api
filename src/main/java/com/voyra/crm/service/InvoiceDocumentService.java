@@ -547,9 +547,23 @@ public class InvoiceDocumentService {
 
     @Transactional(readOnly = true)
     public byte[] getPdf(String id) {
+        return getPdf(id, null, null);
+    }
+
+    /**
+     * The PDF, or with {@code currency} and {@code rate} a reference copy of an issued invoice in that currency
+     * (client request 2026-12-30): nothing is saved, the issued invoice and the books stay as they are.
+     */
+    public byte[] getPdf(String id, String currency, BigDecimal rate) {
         Invoice invoice = findAccessibleInvoice(id);
         List<InvoiceLineItem> lines = invoiceLineItemRepository.findByInvoiceIdOrderBySortOrderAsc(id);
         List<InvoiceTax> taxes = invoiceTaxRepository.findByInvoiceIdOrderBySortOrderAsc(id);
+        if (currency != null || rate != null) {
+            com.voyra.crm.util.InvoicePrintCopy copy = printCopy(invoice, lines, taxes, currency, rate);
+            invoice = copy.invoice();
+            lines = copy.lines();
+            taxes = copy.taxes();
+        }
         // Bank details and the booking's own reference (PNR, confirmation no, ...) are read
         // fresh at print time, never frozen on the invoice - they're presentational only and
         // never feed a money figure, unlike everything InvoicePdfRenderer otherwise reads.
@@ -1361,13 +1375,45 @@ public class InvoiceDocumentService {
                 .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + id));
     }
 
+    private com.voyra.crm.util.InvoicePrintCopy printCopy(Invoice invoice, List<InvoiceLineItem> lines, List<InvoiceTax> taxes,
+                                                          String currency, BigDecimal rate) {
+        if (currency == null || rate == null) {
+            throw new IllegalArgumentException("Give both the currency and its rate");
+        }
+        if (invoice.getStatus() == InvoiceLifecycle.DRAFT) {
+            throw new IllegalArgumentException("A draft prints in its own currency - change it on the draft");
+        }
+        if (invoice.getStatus() == InvoiceLifecycle.CANCELLED) {
+            throw new com.voyra.crm.exception.BookingConflictException("INVOICE_CANCELLED", "This invoice is cancelled", Map.of());
+        }
+        String code = currency.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!code.matches("[A-Z]{3}") || java.util.Currency.getAvailableCurrencies().stream().noneMatch(c -> c.getCurrencyCode().equals(code))) {
+            throw new IllegalArgumentException("Unknown currency " + currency.trim());
+        }
+        if (code.equals(invoice.getCurrencyCode())) {
+            throw new IllegalArgumentException("The invoice is already in " + code);
+        }
+        if (rate.signum() <= 0 || rate.stripTrailingZeros().scale() > 6) {
+            throw new IllegalArgumentException("Enter a rate above 0, with at most 6 decimals");
+        }
+        return com.voyra.crm.util.InvoicePrintCopy.of(invoice, lines, taxes, code, rate, baseCurrency.code());
+    }
+
     private Invoice findAccessibleInvoice(String id) {
         Invoice invoice = findById(id);
         CustomUserPrincipal principal = SecurityContextUtil.getCurrentUserOrThrow();
-        if (principal.isAgent() && !invoice.getAgentId().equals(principal.userId())) {
+        if (principal.isAgent() && !invoice.getAgentId().equals(principal.userId()) && !handlesABookingOf(invoice, principal.userId())) {
             throw new AccessDeniedException("This invoice is not accessible to you");
         }
         return invoice;
+    }
+
+    /** An agent who handles any booking an invoice bills may read it, though the invoice names its first agent (2026-12-30). */
+    private boolean handlesABookingOf(Invoice invoice, String agentId) {
+        List<com.voyra.crm.enums.ServiceType> types = agentRepository.findById(agentId)
+                .map(com.voyra.crm.entity.Agent::getManageableServices).orElse(List.of());
+        return bookingRepository.findAllById(invoiceLineSource.bookingIdsOf(invoice)).stream()
+                .anyMatch(b -> com.voyra.crm.util.BookingAccessChecker.agentCanAccess(b, agentId, types));
     }
 
     private Tenant currentAgency() {

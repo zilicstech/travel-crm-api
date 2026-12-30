@@ -106,6 +106,9 @@ public final class AirInvoicePdfRenderer {
         document.open();
 
         document.add(header(invoice, agency, logo, name, body));
+        if (invoice.getPrintNote() != null) {
+            document.add(single(invoice.getPrintNote(), bold, 0));
+        }
         List<String> refs = lines.stream().map(l -> references.get(l.getBookingDocumentId()))
                 .filter(r -> r != null && !r.isBlank()).distinct().toList();
         document.add(billTo(invoice, referenceLabel, refs, bold, body, title, pnr));

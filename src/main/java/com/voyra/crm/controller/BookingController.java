@@ -170,6 +170,13 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.updateIssueDetails(id, request));
     }
 
+    @GetMapping("/{id}/invoices")
+    @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
+    @Operation(summary = "The booking's issued invoices", description = "Not drafts or cancelled ones; anyone who may open the booking (a view-only agent may not).")
+    public ResponseEntity<java.util.List<com.voyra.crm.dto.BookingInvoiceRow>> issuedInvoices(@PathVariable String id) {
+        return ResponseEntity.ok(bookingService.issuedInvoices(id));
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('AGENCY_OWNER', 'AGENT', 'ACCOUNTANT')")
     @Operation(summary = "Booking detail", description = "Any agency user; another agent's booking comes viewOnly, without cost or profit.")

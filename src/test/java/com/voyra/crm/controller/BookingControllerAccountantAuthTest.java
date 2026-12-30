@@ -66,6 +66,11 @@ class BookingControllerAccountantAuthTest {
                         .with(SecurityMockMvcRequestPostProcessors.user("accountant1").roles("ACCOUNTANT")))
                 .andExpect(status().isOk());
 
+        when(bookingService.issuedInvoices("B1")).thenReturn(List.of());
+        mockMvc.perform(get("/api/bookings/B1/invoices")
+                        .with(SecurityMockMvcRequestPostProcessors.user("accountant1").roles("ACCOUNTANT")))
+                .andExpect(status().isOk());
+
         when(bookingService.getBooking("B1")).thenReturn(BookingResponse.builder().id("B1").build());
         mockMvc.perform(get("/api/bookings/B1")
                         .with(SecurityMockMvcRequestPostProcessors.user("accountant1").roles("ACCOUNTANT")))

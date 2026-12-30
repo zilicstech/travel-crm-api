@@ -1463,6 +1463,26 @@ class BookingServiceCoverageTest {
     }
 
     @Test
+    void aBookingListsItsIssuedInvoicesOnlyToThoseWhoMayOpenIt() {
+        as("A1", UserType.AGENT);
+        found(booking().build());
+        java.util.function.BiFunction<String, com.voyra.crm.enums.InvoiceLifecycle, com.voyra.crm.entity.Invoice> inv = (id, st) ->
+                com.voyra.crm.entity.Invoice.builder().id(id).invoiceNumber("ITI-" + id).status(st).currencyCode("INR")
+                        .grandTotal(new BigDecimal("1180.00")).invoiceDate(java.time.LocalDate.of(2026, 12, 1)).build();
+        when(invoiceRepository.findByBookingId("B1")).thenReturn(List.of(inv.apply("I1", com.voyra.crm.enums.InvoiceLifecycle.DRAFT),
+                inv.apply("I2", com.voyra.crm.enums.InvoiceLifecycle.ISSUED), inv.apply("I3", com.voyra.crm.enums.InvoiceLifecycle.CANCELLED),
+                inv.apply("I4", com.voyra.crm.enums.InvoiceLifecycle.PAID)));
+
+        assertThat(bookingService.issuedInvoices("B1")).extracting(com.voyra.crm.dto.BookingInvoiceRow::id).containsExactly("I2", "I4");
+        assertThat(bookingService.issuedInvoices("B1").get(0)).isEqualTo(new com.voyra.crm.dto.BookingInvoiceRow("I2", "ITI-I2",
+                java.time.LocalDate.of(2026, 12, 1), new BigDecimal("1180.00"), "INR", com.voyra.crm.enums.InvoiceLifecycle.ISSUED));
+
+        when(bookingRepository.findById("B2")).thenReturn(Optional.of(booking().id("B2").agentId("A2").build()));
+        when(agentRepository.findById("A1")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> bookingService.issuedInvoices("B2")).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void anAgentSeesTheirOwnTheirServicesAndTheirTypesBookingsOnly() {
         as("A1", UserType.AGENT);
         found(booking().build());

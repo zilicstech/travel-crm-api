@@ -276,6 +276,10 @@ public class Invoice {
     @Column(name = "notes", length = 1000)
     private String notes;
 
+    /** Printed under the title of a reference copy in another currency ({@code InvoicePrintCopy}); never stored. */
+    @jakarta.persistence.Transient
+    private String printNote;
+
     @Column(name = "terms", length = 2000)
     private String terms;
 

@@ -83,6 +83,9 @@ public final class InvoicePdfRenderer {
         Font smallFont = FontFactory.getFont(FontFactory.HELVETICA, 8);
 
         document.add(new Paragraph(docTitle(invoice), titleFont));
+        if (invoice.getPrintNote() != null) {
+            document.add(new Paragraph(invoice.getPrintNote(), labelFont));
+        }
         String reference = voucherRefs.isEmpty() ? keyReference(invoice.getServiceCategory(), booking)
                 : referenceLabel(invoice.getServiceCategory()) + ": " + String.join(", ", voucherRefs);
         if (reference != null) {

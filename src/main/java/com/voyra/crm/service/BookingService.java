@@ -1567,6 +1567,17 @@ public class BookingService {
         return b -> !BookingAccessChecker.agentCanAccess(b, principal.userId(), types);
     }
 
+    /** The booking's issued invoices (not drafts or cancelled ones), for anyone who may open it - an agent shares them with the client. */
+    @Transactional(readOnly = true)
+    public List<com.voyra.crm.dto.BookingInvoiceRow> issuedInvoices(String bookingId) {
+        findAccessibleBooking(bookingId);
+        return invoiceRepository.findByBookingId(bookingId).stream()
+                .filter(i -> i.getStatus() != com.voyra.crm.enums.InvoiceLifecycle.DRAFT && i.getStatus() != com.voyra.crm.enums.InvoiceLifecycle.CANCELLED)
+                .map(i -> new com.voyra.crm.dto.BookingInvoiceRow(i.getId(), i.getInvoiceNumber(), i.getInvoiceDate(), i.getGrandTotal(),
+                        i.getCurrencyCode(), i.getStatus()))
+                .toList();
+    }
+
     public Booking findAccessibleBooking(String id) {
         Booking booking = findReadableBooking(id);
         CustomUserPrincipal principal = SecurityContextUtil.getCurrentUserOrThrow();

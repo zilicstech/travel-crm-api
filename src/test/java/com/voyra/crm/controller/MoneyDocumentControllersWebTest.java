@@ -165,7 +165,7 @@ class MoneyDocumentControllersWebTest {
     @Test
     void anIssuedInvoicePdfIsNamedFromItsNumber() throws Exception {
         given(invoiceDocumentService.get("I2")).willReturn(InvoiceResponse.builder().invoiceNumber("INV/26/9").build());
-        given(invoiceDocumentService.getPdf("I2")).willReturn(new byte[]{4});
+        given(invoiceDocumentService.getPdf("I2", null, null)).willReturn(new byte[]{4});
         mvc.perform(get("/api/accounts/invoices/I2/pdf").with(as(UserType.ACCOUNTANT)))
                 .andExpect(content().bytes(new byte[]{4}))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("INV-26-9.pdf")));
