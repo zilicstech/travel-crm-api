@@ -875,3 +875,35 @@ owner / agent / accountant, CRM_CORE) carries an event `changed` (no data) after
 screens re-ask their own counts, so nothing crosses users. Jobs, admin actions without a tenant header and writes on
 another instance send nothing; the frontend's 5-minute re-count covers them. Tests: `AgencyEventHubTest`,
 `AgencyChangeInterceptorTest`, `AgencyEventControllerTest`, `AgencyEventHeartbeatJobTest`.
+
+## Accounts round 2026-12-30 (client request, six points)
+
+Design `docs/superpowers/specs/2026-12-30-accounts-round-design.md`, plan `docs/superpowers/plans/2026-12-30-accounts-round.md`.
+No migration (the ledger enum columns are varchar without a CHECK).
+
+1. **Client ledger in Excel**: the client page has a Ledger block (PDF and Excel, owner with ACCOUNTS_GST) on the existing
+   `/api/accounts/ledger/clients/{id}/export/statement.{pdf|xlsx}`; Accounts › Ledger shows both buttons always, disabled
+   until a party is picked.
+2. **Issued invoice in another currency, also for agents**: `GET /api/accounts/invoices/{id}/pdf?currency&rate` prints a
+   reference copy (`util/InvoicePrintCopy`, transient `Invoice.printNote`; nothing saved) of a non-cancelled issued invoice;
+   an agent who handles a booking on it may download it (`handlesABookingOf`). `GET /api/bookings/{id}/invoices`
+   (`BookingInvoiceRow`, issued only) feeds the booking page's Invoices card. The rate is typed at download, pre-filled from
+   the booking's selling currency and rate.
+3. **Narration copied to the party's account**: a manual journal line on a control account (1200 AR, 2110, 2120 for a
+   client; 2200 AP, 1300 for a supplier) must name the party (`JournalPartyLedgerWriter.check`), and posting writes one
+   party-ledger row per such line (entry and source type `JOURNAL`, source id = the journal line id, document number = the
+   entry number, narration = the line's, else the journal's). Reversals write JOURNAL rows too. Control-account
+   reconciliation adds the JOURNAL rows (`journalNet`). Invariant 72 skips `source_type = 'JOURNAL'` rows.
+4. **Every account on the journal form**: `ManualJournalModal` lists every active account (control ones with a client or
+   supplier picker).
+5. **Edit a manual journal**: `PUT /api/accounts/journals/{id}` (owner, accountant; `JournalService.editManual`, row lock)
+   replaces the lines of a MANUAL, POSTED, not reversed journal in its own financial year, keeps its number, rewrites its
+   party rows and records the old date, narration and lines on the JOURNAL_ENTRY audit history (readable by the accountant).
+   The trial balance opens the account ledger at its period; the journal modal there has Edit and History.
+6. **Markup on the draft invoice**: `PATCH /api/accounts/invoices/{id}/lines/{lineId}/markup {markup}` (owner, accountant;
+   `InvoiceLineMarkupService`): DRAFT only, a voucher line only; the voucher becomes a flat markup in base over its cost
+   (`BookingService.changeMarkup`: selling price and profit only, never the cost or supplier bill; refused when cancelled,
+   over the credit limit, below what is invoiced, on a Voyra ticket or an invoiced voucher), then `rebuildDraft` works the
+   lines, currency and GST out again. The draft page has a Markup box per voucher (Enter or blur saves, Esc restores).
+
+e2e `e2e/accounts-round-30-dec.spec.ts`.
