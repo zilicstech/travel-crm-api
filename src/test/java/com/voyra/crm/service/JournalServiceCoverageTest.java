@@ -47,6 +47,7 @@ class JournalServiceCoverageTest {
     @Mock private LedgerAccountRepository ledgerAccountRepository;
     @Mock private DocumentNumberService documentNumberService;
     @Mock private AuditService auditService;
+    @Mock private JournalPartyLedgerWriter partyLedgerWriter;
     @Spy private BaseCurrency baseCurrency = new BaseCurrency(null);
     @InjectMocks private JournalService service;
 

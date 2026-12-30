@@ -59,6 +59,7 @@ public class JournalService {
     private final DocumentNumberService documentNumberService;
     private final AuditService auditService;
     private final BaseCurrency baseCurrency;
+    private final JournalPartyLedgerWriter partyLedgerWriter;
 
     @Transactional
     public JournalEntry post(JournalPosting posting) {
@@ -82,14 +83,14 @@ public class JournalService {
 
             LedgerAccount account = ledgerAccountRepository.findByCode(lp.accountCode())
                     .orElseThrow(() -> new IllegalArgumentException("Unknown ledger account code: " + lp.accountCode()));
-            // Rule 1.3.3 - a control account may never be the target of a MANUAL entry. A
-            // non-manual posting (the posting-rule table) is the only legitimate way money moves
-            // through a control account, and every one of those sites is in this codebase, not
-            // typed by a human.
-            if (Boolean.TRUE.equals(account.getIsControl()) && posting.sourceType() == JournalSourceType.MANUAL) {
+            // Rule 1.3.3, relaxed 2026-12-30 (Appendix B): a MANUAL entry may hit a control account only when it names
+            // the client or supplier, whose ledger gets the same row (JournalPartyLedgerWriter); postManual checks the
+            // party, and a reversal carries the original's.
+            if (Boolean.TRUE.equals(account.getIsControl()) && posting.sourceType() == JournalSourceType.MANUAL
+                    && (lp.partyId() == null || !JournalPartyLedgerWriter.partyTypeOf(account).equals(lp.partyType()))) {
                 throw new IllegalArgumentException(
                         "Account " + lp.accountCode() + " (" + account.getName() + ") is a control account "
-                                + "and cannot be the target of a manual journal entry");
+                                + "and needs its client or supplier on a manual journal entry");
             }
 
             BigDecimal fxRate = lp.fxRateToInr() != null ? lp.fxRateToInr() : BigDecimal.ONE;
@@ -150,6 +151,7 @@ public class JournalService {
         journalLineRepository.saveAll(lines);
 
         if (posting.sourceType() == JournalSourceType.MANUAL) {
+            partyLedgerWriter.write(entry, lines);
             auditService.recordCreate(AuditEntityType.JOURNAL_ENTRY, entry.getId(), entry.getEntryNumber());
         }
         log.info("Journal entry posted: id={}, number={}, purpose={}, debit={}, credit={}",
@@ -235,6 +237,9 @@ public class JournalService {
             if (l.getFxRateToInr() != null && l.getFxRateToInr().signum() <= 0) {
                 throw new IllegalArgumentException("The exchange rate must be greater than zero");
             }
+            LedgerAccount account = ledgerAccountRepository.findByCode(l.getAccountCode())
+                    .orElseThrow(() -> new IllegalArgumentException("Unknown ledger account code: " + l.getAccountCode()));
+            partyLedgerWriter.check(account, l.getPartyType(), l.getPartyId());
         }
         List<JournalLinePosting> lines = request.getLines().stream()
                 .map(l -> new JournalLinePosting(l.getAccountCode(), l.getPartyType(), l.getPartyId(),

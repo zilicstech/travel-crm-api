@@ -12,6 +12,11 @@ public interface SupplierLedgerEntryRepository extends JpaRepository<SupplierLed
 
     List<SupplierLedgerEntry> findByVendorIdOrderByEntryDateAscCreatedAtAsc(String vendorId);
 
+    @org.springframework.data.jpa.repository.Modifying
+    void deleteBySourceTypeAndSourceIdIn(com.voyra.crm.enums.SupplierLedgerSourceType sourceType, java.util.Collection<String> sourceIds);
+
+    List<SupplierLedgerEntry> findBySourceType(com.voyra.crm.enums.SupplierLedgerSourceType sourceType);
+
     List<SupplierLedgerEntry> findByVendorIdAndEntryDateLessThanOrderByEntryDateAscCreatedAtAsc(String vendorId, LocalDate before);
 
     List<SupplierLedgerEntry> findByVendorIdAndEntryDateBetweenOrderByEntryDateAscCreatedAtAsc(String vendorId, LocalDate from, LocalDate to);

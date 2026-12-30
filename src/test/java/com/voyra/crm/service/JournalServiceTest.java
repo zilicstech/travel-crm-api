@@ -52,6 +52,8 @@ class JournalServiceTest {
     private DocumentNumberService documentNumberService;
     @Mock
     private AuditService auditService;
+    @Mock
+    private JournalPartyLedgerWriter partyLedgerWriter;
 
     @org.mockito.Spy
 
@@ -144,6 +146,33 @@ class JournalServiceTest {
         assertThatThrownBy(() -> journalService.post(posting))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("does not balance");
+    }
+
+    @Test
+    void aManualEntryOnAControlAccountPostsWithItsPartyAndWritesThePartyRow() {
+        LedgerAccount receivable = controlAccount("1200");
+        receivable.setControlOf(com.voyra.crm.enums.ControlAccountOf.ACCOUNTS_RECEIVABLE);
+        LedgerAccount payable = controlAccount("2200");
+        payable.setControlOf(com.voyra.crm.enums.ControlAccountOf.ACCOUNTS_PAYABLE);
+        when(ledgerAccountRepository.findByCode("1200")).thenReturn(Optional.of(receivable));
+        when(ledgerAccountRepository.findByCode("2200")).thenReturn(Optional.of(payable));
+        when(documentNumberService.next(DocumentKind.JOURNAL, LocalDate.of(2026, 12, 30))).thenReturn("JNV/2026-27/0009");
+
+        JournalEntry entry = journalService.post(new JournalPosting(LocalDate.of(2026, 12, 30), JournalSourceType.MANUAL, null,
+                JournalPurpose.MANUAL_ENTRY, "Set off", null, null, List.of(
+                        new JournalLinePosting("1200", "CLIENT", "C1", null, null, new BigDecimal("500"), BigDecimal.ZERO, null),
+                        new JournalLinePosting("2200", "VENDOR", "V1", null, null, BigDecimal.ZERO, new BigDecimal("500"), null))));
+
+        ArgumentCaptor<List<JournalLine>> lines = ArgumentCaptor.forClass(List.class);
+        org.mockito.Mockito.verify(partyLedgerWriter).write(org.mockito.ArgumentMatchers.eq(entry), lines.capture());
+        assertThat(lines.getValue()).extracting(JournalLine::getPartyId).containsExactly("C1", "V1");
+
+        // a supplier on a client account is refused
+        assertThatThrownBy(() -> journalService.post(new JournalPosting(LocalDate.of(2026, 12, 30), JournalSourceType.MANUAL, null,
+                JournalPurpose.MANUAL_ENTRY, "Wrong", null, null, List.of(
+                        new JournalLinePosting("1200", "VENDOR", "V1", null, null, new BigDecimal("500"), BigDecimal.ZERO, null),
+                        new JournalLinePosting("2200", "VENDOR", "V1", null, null, BigDecimal.ZERO, new BigDecimal("500"), null)))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("needs its client or supplier");
     }
 
     @Test
@@ -273,6 +302,7 @@ class JournalServiceTest {
     @Test
     void postManualWithNoSourceTypeIsPostedAsManualAndStillGuardsControlAccounts() {
         when(ledgerAccountRepository.findByCode("1200")).thenReturn(Optional.of(controlAccount("1200")));
+        when(ledgerAccountRepository.findByCode("1100")).thenReturn(Optional.of(nonControlAccount("1100")));
         JournalPostRequest request = manualRequest(line("1200", "500", "0"), line("1100", "0", "500"));
 
         assertThatThrownBy(() -> journalService.postManual(request))

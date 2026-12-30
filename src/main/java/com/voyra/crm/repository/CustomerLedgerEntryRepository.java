@@ -12,6 +12,11 @@ public interface CustomerLedgerEntryRepository extends JpaRepository<CustomerLed
 
     List<CustomerLedgerEntry> findByClientIdOrderByEntryDateAscCreatedAtAsc(String clientId);
 
+    @org.springframework.data.jpa.repository.Modifying
+    void deleteBySourceTypeAndSourceIdIn(com.voyra.crm.enums.LedgerSourceType sourceType, java.util.Collection<String> sourceIds);
+
+    List<CustomerLedgerEntry> findBySourceType(com.voyra.crm.enums.LedgerSourceType sourceType);
+
     List<CustomerLedgerEntry> findByClientIdAndEntryDateLessThanOrderByEntryDateAscCreatedAtAsc(String clientId, LocalDate before);
 
     List<CustomerLedgerEntry> findByClientIdAndEntryDateBetweenOrderByEntryDateAscCreatedAtAsc(String clientId, LocalDate from, LocalDate to);

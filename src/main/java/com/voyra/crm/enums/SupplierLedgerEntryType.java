@@ -9,5 +9,7 @@ package com.voyra.crm.enums;
 public enum SupplierLedgerEntryType {
     BILL_BOOKED, PAYMENT_MADE, ADVANCE_PAID, CREDIT_NOTE_RECEIVED, REFUND_RECEIVED, OPENING_BALANCE, REVERSAL,
     /** A cancelled ticket's commission taken back by the supplier: the bill owes that much more. */
-    COMMISSION_RECALLED
+    COMMISSION_RECALLED,
+    /** A manual journal (JV) posted to one of the supplier's control accounts, or its reversal. */
+    JOURNAL
 }

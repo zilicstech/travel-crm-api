@@ -2143,7 +2143,7 @@ readiness; Phase 4.2 and Phase 5 are the bulk of the remainder.
 
 ## APPENDIX B — What "100% blueprint compliance" means here
 
-Three deliberate deviations from the blueprint remain after this plan, each with a reason. They are
+Five deliberate deviations from the blueprint remain after this plan, each with a reason. They are
 documented rather than "fixed", and `scripts/blueprint-audit.sh` accounts for them.
 
 | Deviation | Blueprint | Why it stands |
@@ -2151,5 +2151,7 @@ documented rather than "fixed", and `scripts/blueprint-audit.sh` accounts for th
 | **Class-level `@PreAuthorize`** instead of one per method | §5.3 | Functionally equivalent, and Spring applies it to every method. Per-method overrides are used where the rule differs (`LeadController.assignAgent`, the three supplier-invoice endpoints). The audit script enforces that every controller class carries one. Per-method duplication would be noise. |
 | **REST-style URLs** (`POST /api/customers`) rather than `/save`, `/list` | §8.14 | The blueprint's suffix convention predates this codebase; plain REST is the better contract and is applied consistently across all 13 controllers. Changing it now would break the frontend integration for no gain. |
 | **`/api/public/**` is a second `permitAll` surface** beyond `/api/auth/**` | §4.6, §5.3 | Required by the product: the customer-facing proposal page is unauthenticated by design. It is narrow (two endpoints), returns a hand-built DTO that cannot carry internal fields, and is covered by dedicated tests. |
+| **Manual journals may hit a control account when they name its party** (2026-12-30, client request) | Rule 1.3.3 | The client keeps books as in Tally, where a JV can set off a client's or supplier's balance and shows in their ledger with its narration. `JournalService` accepts a MANUAL line on 1200 / 2110 / 2120 (a live client) or 2200 / 1300 (a live supplier) only with that party, and `JournalPartyLedgerWriter` writes the party ledger row in the same transaction, keyed by the journal line, so the control account still equals its sub-ledger (`ControlAccountReconciliationService` counts JVs on the advance accounts). A JV moves the party's balance, never a given invoice's or bill's paid status. |
+| **A manual journal can be edited in place** (2026-12-30, owner ruling) | Rule 1.6.2 | Like Tally's Alter. Only a MANUAL, POSTED journal that is not itself a reversal, within its own financial year; its lines and party rows are replaced in one locked transaction, it keeps its id and number, and the old date, narration and lines are kept in its History (audit log). System journals stay append-only and are corrected through their documents. |
 
 Everything else in the blueprint is enforced mechanically by the audit script.

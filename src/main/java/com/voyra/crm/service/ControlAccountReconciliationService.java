@@ -87,7 +87,10 @@ public class ControlAccountReconciliationService {
         return customerLedgerEntryRepository.findAll().stream()
                 .map(e -> e.getDebitAmountInr().subtract(e.getCreditAmountInr()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .add(clientAdvancesHeldSubsidiaryTotal());
+                .add(heldAdvancePool())
+                // the client's ledger also carries the JVs on 2110 and 2120, which are not receivables
+                .subtract(journalNet(SystemAccount.CLIENT_ADVANCES_HELD))
+                .subtract(journalNet(SystemAccount.UNEARNED_TOUR_REVENUE));
     }
 
     /**
@@ -112,11 +115,17 @@ public class ControlAccountReconciliationService {
                 .filter((SupplierPayment p) -> Boolean.TRUE.equals(p.getAppliedFromAdvance()) && isLive(p))
                 .map(SupplierPayment::getAmountInr)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return ledger.subtract(applied);
+        // the supplier's ledger also carries the JVs on 1300, which are advances, not bills
+        return ledger.subtract(applied).add(journalNet(SystemAccount.SUPPLIER_ADVANCES));
+    }
+
+    /** 2110 is the held pool less what JVs took off it for a client (a debit there lowers what is held). */
+    private BigDecimal clientAdvancesHeldSubsidiaryTotal() {
+        return heldAdvancePool().subtract(journalNet(SystemAccount.CLIENT_ADVANCES_HELD));
     }
 
     /** The customer wallet, globally: cash held with no invoice against it, minus what has already been drawn down - same shape as the supplier-side advance pool. */
-    private BigDecimal clientAdvancesHeldSubsidiaryTotal() {
+    private BigDecimal heldAdvancePool() {
         BigDecimal deposited = paymentReceiptRepository.findAll().stream()
                 .filter((PaymentReceipt r) -> Boolean.TRUE.equals(r.getIsAdvance()) && r.getInvoiceId() == null && isLive(r))
                 // A refund paid out of a held advance (no invoice) draws the pool down, it is not a deposit.
@@ -139,7 +148,24 @@ public class ControlAccountReconciliationService {
                 .filter((SupplierPayment p) -> Boolean.TRUE.equals(p.getAppliedFromAdvance()) && isLive(p))
                 .map(SupplierPayment::getAmountInr)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return paid.subtract(applied);
+        return paid.subtract(applied).add(journalNet(SystemAccount.SUPPLIER_ADVANCES));
+    }
+
+    /**
+     * Debit less credit of the manual journal lines on this control account that wrote a client or supplier ledger row
+     * (JournalPartyLedgerWriter keys those rows by journal line), so a JV moves the pool and the GL alike.
+     */
+    private BigDecimal journalNet(SystemAccount account) {
+        java.util.Set<String> partyLines = new java.util.HashSet<>();
+        customerLedgerEntryRepository.findBySourceType(com.voyra.crm.enums.LedgerSourceType.JOURNAL).forEach(e -> partyLines.add(e.getSourceId()));
+        supplierLedgerEntryRepository.findBySourceType(com.voyra.crm.enums.SupplierLedgerSourceType.JOURNAL).forEach(e -> partyLines.add(e.getSourceId()));
+        if (partyLines.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        return journalLineRepository.findByAccountCode(account.code()).stream()
+                .filter(l -> partyLines.contains(l.getId()))
+                .map(l -> l.getDebitAmountInr().subtract(l.getCreditAmountInr()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** A reversed row and the negative row reversing it cancel out, so a pool counts neither - counting only the reversal subtracts it twice. */
