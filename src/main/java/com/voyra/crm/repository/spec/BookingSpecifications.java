@@ -24,8 +24,8 @@ public final class BookingSpecifications {
     }
 
     /**
-     * The SQL translation of {@link com.voyra.crm.util.BookingAccessChecker#agentCanAccess} -
-     * the two must agree, and {@code BookingScopeTest} asserts they do on the same fixture set.
+     * An agent's own bookings ("My bookings", counts, dashboards): logged by them, their service, or a service type they
+     * handle. Only narrows lists - any agent may open and change any booking (2027-01-01).
      * A standalone booking (service_type null) can only ever match the first clause.
      */
     public static Specification<Booking> accessibleToAgent(String agentId, Collection<ServiceType> manageableTypes) {

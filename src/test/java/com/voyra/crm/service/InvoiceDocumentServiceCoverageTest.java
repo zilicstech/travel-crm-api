@@ -1021,21 +1021,14 @@ class InvoiceDocumentServiceCoverageTest {
     }
 
     @Test
-    void anAgentReadsTheInvoiceOfABookingTheyHandleThoughItNamesAnotherAgent() {
+    void anAgentReadsAnyInvoiceThatBillsABookingThoughItNamesAnotherAgent() {
         signInAs("A2", UserType.AGENT);
         Invoice inv = printable(InvoiceServiceCategory.HOTEL);
         when(invoiceRepository.findById("I1")).thenReturn(Optional.of(inv));
         when(invoiceLineSource.bookingIdsOf(inv)).thenReturn(List.of("B1"));
-        Booking mine = booking("B1", 1);
-        mine.setAgentId("A2");
-        when(bookingRepository.findAllById(List.of("B1"))).thenReturn(List.of(mine));
-        when(agentRepository.findById("A2")).thenReturn(Optional.empty());
         assertThat(service.get("I1").getId()).isEqualTo("I1");
 
-        Booking theirs = booking("B1", 1);
-        theirs.setAgentId("A9");
-        when(bookingRepository.findAllById(List.of("B1"))).thenReturn(List.of(theirs));
-        when(agentRepository.findById("A2")).thenReturn(Optional.of(Agent.builder().id("A2").manageableServices(List.of()).build()));
+        when(invoiceLineSource.bookingIdsOf(inv)).thenReturn(List.of());
         assertThatThrownBy(() -> service.get("I1")).isInstanceOf(AccessDeniedException.class);
     }
 

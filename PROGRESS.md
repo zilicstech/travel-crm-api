@@ -714,10 +714,8 @@ the accountant remark straight in the bookings list (existing endpoint).
 
 Tenant `V18__client_round_21_dec.sql` (`booking.selling_rate`; past hotel names seeded as saved hotels). **Saved names**:
 `AgencySettingKind.AIRLINE` and `HOTEL`, added by any role that writes bookings (`POST /api/agency/settings`; a name already
-there comes back, reactivated), renamed and removed by the owner. **View only**: an agent may list every booking and
-cancellation (`everyone=true`) and read any booking, its boarding passes and its cancellation; `BookingViewOnly` strips cost,
-profit, charges and files and sets `viewOnly`; every write and every other read still needs access, and such a list can't be
-sorted by cost. **Selling currency**: a voucher sets the booking's `sellingCurrency` and `sellingRate` (display only, locked on
+there comes back, reactivated), renamed and removed by the owner. **View only** (replaced 2027-01-01, see below): an agent could
+list and read every booking and cancellation without its cost. **Selling currency**: a voucher sets the booking's `sellingCurrency` and `sellingRate` (display only, locked on
 an invoice, base clears it); draft invoices start in it. **Visa checklist for a client**: `clientId` and `memberId` print who
 it is for. Next tenant migration is V19.
 
@@ -907,3 +905,13 @@ No migration (the ledger enum columns are varchar without a CHECK).
    lines, currency and GST out again. The draft page has a Markup box per voucher (Enter or blur saves, Esc restores).
 
 e2e `e2e/accounts-round-30-dec.spec.ts`.
+
+## Every agent works on every booking (2027-01-01, owner ruling)
+
+No migration. Any agent may open, edit, cancel and reissue any agent's booking and work any cancellation, cost and charges
+included, as the owner always could: `BookingService.findAccessibleBooking` refuses no agency booking, and `BookingViewOnly`,
+`BookingAccessChecker`, `TicketVersion.withoutCost` and the `viewOnly` flag on `BookingResponse` / `CancellationRowResponse`
+are gone, with the everyone-list limits on cost sort, purchase currency and pending money. An agent reads any invoice that bills
+a booking. `BookingSpecifications.accessibleToAgent` still narrows "My bookings", counts and dashboards. Voyra platform bookings
+keep their own rule (owner or the booker). Frontend: no view-only mode; Reissue by PNR searches every agent's tickets. e2e
+`client-round-21-dec.spec.ts` (an agent cancels the owner's booking) and `flight-reissue.spec.ts` (an agent reissues it).

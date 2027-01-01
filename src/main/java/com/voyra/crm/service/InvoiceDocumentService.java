@@ -1417,18 +1417,15 @@ public class InvoiceDocumentService {
     private Invoice findAccessibleInvoice(String id) {
         Invoice invoice = findById(id);
         CustomUserPrincipal principal = SecurityContextUtil.getCurrentUserOrThrow();
-        if (principal.isAgent() && !invoice.getAgentId().equals(principal.userId()) && !handlesABookingOf(invoice, principal.userId())) {
+        if (principal.isAgent() && !invoice.getAgentId().equals(principal.userId()) && !billsABooking(invoice)) {
             throw new AccessDeniedException("This invoice is not accessible to you");
         }
         return invoice;
     }
 
-    /** An agent who handles any booking an invoice bills may read it, though the invoice names its first agent (2026-12-30). */
-    private boolean handlesABookingOf(Invoice invoice, String agentId) {
-        List<com.voyra.crm.enums.ServiceType> types = agentRepository.findById(agentId)
-                .map(com.voyra.crm.entity.Agent::getManageableServices).orElse(List.of());
-        return bookingRepository.findAllById(invoiceLineSource.bookingIdsOf(invoice)).stream()
-                .anyMatch(b -> com.voyra.crm.util.BookingAccessChecker.agentCanAccess(b, agentId, types));
+    /** Every agent may work on every booking (2027-01-01), so an agent may read any invoice that bills a booking. */
+    private boolean billsABooking(Invoice invoice) {
+        return !invoiceLineSource.bookingIdsOf(invoice).isEmpty();
     }
 
     private Tenant currentAgency() {

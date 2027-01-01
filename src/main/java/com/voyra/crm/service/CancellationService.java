@@ -126,7 +126,7 @@ public class CancellationService {
                 .voyraRequests(requests)
                 .activity(activityService.list(bookingId))
                 .build();
-        return bookingService.viewOnly().test(b) ? com.voyra.crm.util.BookingViewOnly.redact(detail) : detail;
+        return detail;
     }
 
     /**
@@ -241,16 +241,11 @@ public class CancellationService {
         Map<String, List<com.voyra.crm.entity.BookingPassenger>> pax = ids.isEmpty() ? Map.of()
                 : passengerRepository.findByBookingIdInOrderBySortOrderAsc(ids).stream()
                         .collect(Collectors.groupingBy(com.voyra.crm.entity.BookingPassenger::getBookingId));
-        java.util.function.Predicate<Booking> viewOnly = bookingService.viewOnly();
         return bookings.stream()
-                .map(b -> viewOnlyRow(viewOnly.test(b), withPassengers(row(b, b.getPlatformBookingId() == null ? null : newest.get(b.getPlatformBookingId()),
+                .map(b -> withPassengers(row(b, b.getPlatformBookingId() == null ? null : newest.get(b.getPlatformBookingId()),
                         followUps.getOrDefault(b.getId(), List.of()), documents.getOrDefault(b.getId(), List.of()), today),
-                        pax.getOrDefault(b.getId(), List.of()))))
+                        pax.getOrDefault(b.getId(), List.of())))
                 .toList();
-    }
-
-    private static CancellationRowResponse viewOnlyRow(boolean viewOnly, CancellationRowResponse row) {
-        return viewOnly ? com.voyra.crm.util.BookingViewOnly.redact(row) : row;
     }
 
     /** A booking whose vouchers name nobody (a Voyra hotel) shows the booking's own passengers. */

@@ -1517,7 +1517,7 @@ class BookingServiceCoverageTest {
     }
 
     @Test
-    void aBookingListsItsIssuedInvoicesOnlyToThoseWhoMayOpenIt() {
+    void aBookingListsItsIssuedInvoicesToAnyAgent() {
         as("A1", UserType.AGENT);
         found(booking().build());
         java.util.function.BiFunction<String, com.voyra.crm.enums.InvoiceLifecycle, com.voyra.crm.entity.Invoice> inv = (id, st) ->
@@ -1532,23 +1532,15 @@ class BookingServiceCoverageTest {
                 java.time.LocalDate.of(2026, 12, 1), new BigDecimal("1180.00"), "INR", com.voyra.crm.enums.InvoiceLifecycle.ISSUED));
 
         when(bookingRepository.findById("B2")).thenReturn(Optional.of(booking().id("B2").agentId("A2").build()));
-        when(agentRepository.findById("A1")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> bookingService.issuedInvoices("B2")).isInstanceOf(AccessDeniedException.class);
+        assertThat(bookingService.issuedInvoices("B2")).isEmpty();
     }
 
     @Test
-    void anAgentSeesTheirOwnTheirServicesAndTheirTypesBookingsOnly() {
+    void anAgentMayChangeAnyAgentsBookingWhateverServicesTheyHandle() {
         as("A1", UserType.AGENT);
-        found(booking().build());
-        assertThat(bookingService.findAccessibleBooking("B1").getId()).isEqualTo("B1");
-        verify(agentRepository, never()).findById("A1");
-
         when(bookingRepository.findById("B2")).thenReturn(Optional.of(booking().id("B2").agentId("A2").serviceType(ServiceType.HOTEL).build()));
-        when(agentRepository.findById("A1")).thenReturn(Optional.of(agent("A1", "Priya", List.of(ServiceType.HOTEL))),
-                Optional.empty());
         assertThat(bookingService.findAccessibleBooking("B2").getId()).isEqualTo("B2");
-        assertThatThrownBy(() -> bookingService.findAccessibleBooking("B2"))
-                .isInstanceOf(AccessDeniedException.class).hasMessage("This booking is not accessible to you");
+        verify(agentRepository, never()).findById("A1");
     }
 
     @Test
@@ -1892,43 +1884,24 @@ class BookingServiceCoverageTest {
                 .satisfies(d -> assertThat(d.getBillApproved()).isFalse());
     }
 
-    /** Owner ruling 2026-12-21: an agent opens and lists every booking; another agent's comes view only, without its cost. */
+    /** Owner ruling 2027-01-01: any agent opens, lists and changes every agent's booking, cost included. */
     @Test
     @SuppressWarnings("unchecked")
-    void anAgentReadsAnotherAgentsBookingWithoutItsCost() {
+    void anAgentWorksOnAnotherAgentsBookingWithItsCost() {
         as("A1", UserType.AGENT);
         Booking own = booking().netCost(new BigDecimal("900")).sellingPrice(new BigDecimal("1000")).build();
         Booking other = own.toBuilder().id("B2").agentId("A2").serviceType(ServiceType.HOTEL).build();
-        found(own);
         found(other);
-        when(agentRepository.findById("A1")).thenReturn(Optional.of(agent("A1", "Priya", List.of(ServiceType.VISA))));
 
-        assertThat(bookingService.getBooking("B1").getNetCost()).isEqualByComparingTo("900");
-        BookingResponse seen = bookingService.getBooking("B2");
-        assertThat(seen.getViewOnly()).isTrue();
-        assertThat(seen.getNetCost()).isNull();
-        assertThat(seen.getSellingPrice()).isEqualByComparingTo("1000");
-        assertThatThrownBy(() -> bookingService.findAccessibleBooking("B2")).isInstanceOf(AccessDeniedException.class);
+        assertThat(bookingService.getBooking("B2").getNetCost()).isEqualByComparingTo("900");
+        assertThat(bookingService.findAccessibleBooking("B2")).isSameAs(other);
+        when(bookingRepository.findById("B404")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> bookingService.getBooking("B404")).isInstanceOf(com.voyra.crm.exception.NotFoundException.class)
                 .hasMessage("Booking not found: B404");
 
         when(bookingRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(own, other)));
-        PagedResponse<BookingResponse> page = bookingService.listBookings(null, null, null, null, null, null, null, false,
-                com.voyra.crm.models.BookingListFilter.NONE, true, PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(BookingResponse::getViewOnly).containsExactly(null, true);
-        // sorting everyone's bookings by cost would give the hidden costs away; his own he may sort
-        assertThatThrownBy(() -> byCost(true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("purchase price");
-        assertThat(byCost(false).getContent()).hasSize(2);
-        // and so would the ones a cost-side filter finds
-        assertThatThrownBy(() -> boughtIn("USD", false, true)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Bookings of other agents can't be filtered by purchase currency or pending money");
-        assertThatThrownBy(() -> boughtIn(null, true, true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pending money");
-        assertThat(boughtIn("USD", true, false).getContent()).hasSize(2);
-
-        as("T1", UserType.AGENCY_OWNER);
-        assertThat(bookingService.getBooking("B2").getNetCost()).isEqualByComparingTo("900");
-        assertThat(byCost(true).getContent()).hasSize(2);
+        assertThat(byCost(true).getContent()).extracting(BookingResponse::getNetCost).containsOnly(new BigDecimal("900"));
         assertThat(boughtIn("USD", true, true).getContent()).hasSize(2);
     }
 

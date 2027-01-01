@@ -96,7 +96,6 @@ class CancellationServiceTest {
         when(tenantRepository.findById("T1")).thenReturn(Optional.of(Tenant.builder().id("T1").ownerName("Asha Owner").build()));
         when(authorResolver.resolveCurrentAuthor()).thenReturn(new AuthorResolver.AuthorInfo("T1", "Asha Owner"));
         as("T1", UserType.AGENCY_OWNER);
-        when(bookingService.viewOnly()).thenReturn(b -> false);
         when(bookingService.findReadableBooking(any())).thenAnswer(i -> bookingService.findAccessibleBooking(i.getArgument(0)));
     }
 
@@ -516,23 +515,19 @@ class CancellationServiceTest {
         return com.voyra.crm.dto.VoucherTraveller.builder().name(name).build();
     }
 
-    /** Owner ruling 2026-12-21: every agent sees every cancellation; one they may not change comes without supplier money. */
+    /** Owner ruling 2027-01-01: every agent sees and works every cancellation, supplier money included. */
     @Test
     @SuppressWarnings("unchecked")
-    void everyoneListsOtherAgentsCancellationsViewOnly() {
+    void everyoneListsOtherAgentsCancellationsInFull() {
         as("A1", UserType.AGENT);
         Booking own = booking("B1", BookingStatus.CANCELLED, null);
         Booking other = booking("B2", BookingStatus.CANCELLED, null);
-        when(bookingService.viewOnly()).thenReturn(b -> b.getId().equals("B2"));
         when(bookingRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(own, other)));
 
         List<CancellationRowResponse> rows = service.list(CancellationService.View.ALL, null, null, true, PageRequest.of(0, 20)).getContent();
 
-        assertThat(rows).extracting(CancellationRowResponse::getViewOnly).containsExactly(null, true);
-        assertThat(rows.get(1).getSupplierRefundExpected()).isNull();
-
-        when(bookingService.findAccessibleBooking("B2")).thenReturn(other);
-        assertThat(service.detail("B2").getRow().getViewOnly()).isTrue();
+        assertThat(rows).extracting(CancellationRowResponse::getBookingId).containsExactly("B1", "B2");
+        assertThat(rows.get(1).getSupplierRefundExpected()).isNotNull();
     }
 }

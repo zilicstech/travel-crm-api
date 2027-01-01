@@ -11,13 +11,8 @@ import java.util.List;
 public record TicketVersion(
         LocalDateTime reissuedAt, String byId, String byName, String reason,
         List<VoucherLeg> legs, List<VoucherTraveller> travellers, String referenceNumber, String vendorId,
-        @Schema(description = "As entered, in purchaseCurrency; hidden from a view-only agent") BigDecimal purchasePrice,
-        @Schema(description = "Hidden from a view-only agent") String purchaseCurrency,
-        @Schema(description = "Base cost; hidden from a view-only agent") BigDecimal netCost,
+        @Schema(description = "As entered, in purchaseCurrency") BigDecimal purchasePrice,
+        String purchaseCurrency,
+        @Schema(description = "Base cost") BigDecimal netCost,
         BigDecimal sellingPrice) {
-
-    /** What a view-only agent may see: everything but the cost side. */
-    public TicketVersion withoutCost() {
-        return new TicketVersion(reissuedAt, byId, byName, reason, legs, travellers, referenceNumber, vendorId, null, null, null, sellingPrice);
-    }
 }

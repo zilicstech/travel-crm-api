@@ -32,20 +32,6 @@ class AccessAndGuardsTest {
     @Mock AgentRepository agentRepository;
 
     @Test
-    void anAgentReachesABookingTheyLoggedAreAssignedToOrWhoseTypeTheyManage() {
-        Booking own = Booking.builder().agentId("A1").build();
-        Booking assigned = Booking.builder().agentId("X").serviceAgentId("A1").build();
-        Booking managed = Booking.builder().agentId("X").serviceAgentId("Y").serviceType(ServiceType.VISA).build();
-        Booking standalone = Booking.builder().agentId("X").build();
-
-        assertThat(BookingAccessChecker.agentCanAccess(own, "A1", List.of())).isTrue();
-        assertThat(BookingAccessChecker.agentCanAccess(assigned, "A1", List.of())).isTrue();
-        assertThat(BookingAccessChecker.agentCanAccess(managed, "A1", List.of(ServiceType.VISA))).isTrue();
-        assertThat(BookingAccessChecker.agentCanAccess(managed, "A1", List.of(ServiceType.FLIGHT))).isFalse();
-        assertThat(BookingAccessChecker.agentCanAccess(standalone, "A1", List.of(ServiceType.VISA))).isFalse();
-    }
-
-    @Test
     void anUnknownAgentHasNoServiceAccessAndTheServicesAreNotRead() {
         when(agentRepository.findById("A1")).thenReturn(Optional.empty());
 

@@ -58,7 +58,6 @@ import com.voyra.crm.repository.spec.BookingSpecifications;
 import com.voyra.crm.security.CustomUserPrincipal;
 import com.voyra.crm.security.SecurityContextUtil;
 import com.voyra.crm.util.AuditSnapshot;
-import com.voyra.crm.util.BookingAccessChecker;
 import com.voyra.crm.util.MarginCalculator;
 import com.voyra.crm.util.ServiceBookingTypeMapper;
 import com.voyra.crm.util.TripRules;
@@ -562,22 +561,13 @@ public class BookingService {
 
     /**
      * As above, plus the Bookings screen's column filters (dates, client, class, purchase currency, ...). With
-     * {@code everyone} an agent gets every agent's bookings, the ones they may not change view only.
+     * {@code everyone} an agent gets every agent's bookings (any agent may work on any of them).
      */
     @Transactional(readOnly = true)
     public PagedResponse<BookingResponse> listBookings(BookingType typeFilter, BookingStatus statusFilter,
             String destinationFilter, String agentIdFilter, String vendorIdFilter, String query, String sort,
             boolean moneyPending, com.voyra.crm.models.BookingListFilter filter, boolean everyone, Pageable pageable) {
         org.springframework.data.domain.Sort order = com.voyra.crm.util.BookingSort.parse(sort);
-        if (everyone && SecurityContextUtil.getCurrentUserOrThrow().isAgent()) {
-            // the order, or which rows match, would give away what is left off the view-only rows
-            if (order.getOrderFor("netCost") != null) {
-                throw new IllegalArgumentException("Bookings of other agents can't be sorted by purchase price");
-            }
-            if (moneyPending || blankToNull(filter.purchaseCurrency()) != null) {
-                throw new IllegalArgumentException("Bookings of other agents can't be filtered by purchase currency or pending money");
-            }
-        }
         pageable = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), order);
         Specification<Booking> spec = scopeSpecification(typeFilter, statusFilter, destinationFilter, agentIdFilter, vendorIdFilter, everyone)
                 .and(BookingSpecifications.matches(filter, baseCurrency.code()));
@@ -588,8 +578,7 @@ public class BookingService {
             spec = spec.and(BookingSpecifications.moneyPending());
         }
         Page<Booking> page = bookingRepository.findAll(spec, pageable);
-        java.util.function.Predicate<Booking> viewOnly = viewOnly();
-        return PagedResponse.from(page, b -> viewOnly.test(b) ? com.voyra.crm.util.BookingViewOnly.redact(toResponse(b)) : toResponse(b));
+        return PagedResponse.from(page, this::toResponse);
     }
 
     /**
@@ -677,9 +666,7 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public BookingResponse getBooking(String id) {
-        Booking booking = findReadableBooking(id);
-        BookingResponse response = toResponse(booking);
-        return viewOnly().test(booking) ? com.voyra.crm.util.BookingViewOnly.redact(response) : response;
+        return toResponse(findReadableBooking(id));
     }
 
     /** Every booking on a lead, across every service - feeds LeadDetailResponse.bookings so the
@@ -1579,29 +1566,10 @@ public class BookingService {
         return new AuthorResolver.AuthorInfo(agent.getId(), agent.getName());
     }
 
-    /**
-     * (a) the caller logged it, or (b) the caller is the service's assigned agent, or (c) the
-     * caller manages the service's type - see {@link BookingAccessChecker}. Tried once with no
-     * agent lookup at all (covers (a) and (b), which every existing booking test's fixtures
-     * satisfy), and the agent is only loaded if that first, cheap check fails.
-     */
-    /**
-     * A booking to look at: any agency user may read any of the agency's (owner ruling 2026-12-21). Only for reads that go
-     * through {@link #viewOnly} and {@code BookingViewOnly}; everything else keeps {@link #findAccessibleBooking}.
-     */
+    /** Any of the agency's bookings: every agency user may read and work on every booking (owner ruling 2027-01-01). */
     public Booking findReadableBooking(String id) {
         return bookingRepository.findById(id)
                 .orElseThrow(() -> new com.voyra.crm.exception.NotFoundException("Booking not found: " + id));
-    }
-
-    /** True of the bookings the caller may read but not change: another agent's, outside the services he handles. */
-    public java.util.function.Predicate<Booking> viewOnly() {
-        CustomUserPrincipal principal = SecurityContextUtil.getCurrentUserOrThrow();
-        if (!principal.isAgent()) {
-            return b -> false;
-        }
-        List<ServiceType> types = agentRepository.findById(principal.userId()).map(Agent::getManageableServices).orElse(List.of());
-        return b -> !BookingAccessChecker.agentCanAccess(b, principal.userId(), types);
     }
 
     /** The booking's issued invoices (not drafts or cancelled ones), for anyone who may open it - an agent shares them with the client. */
@@ -1615,22 +1583,9 @@ public class BookingService {
                 .toList();
     }
 
+    /** A booking to change. Since 2027-01-01 any agent may change any agent's booking, as the owner always could. */
     public Booking findAccessibleBooking(String id) {
-        Booking booking = findReadableBooking(id);
-        CustomUserPrincipal principal = SecurityContextUtil.getCurrentUserOrThrow();
-        if (!principal.isAgent()) {
-            return booking;
-        }
-        String agentId = principal.userId();
-        if (BookingAccessChecker.agentCanAccess(booking, agentId, List.of())) {
-            return booking;
-        }
-        Agent agent = agentRepository.findById(agentId).orElse(null);
-        List<ServiceType> manageableTypes = agent != null ? agent.getManageableServices() : List.of();
-        if (!BookingAccessChecker.agentCanAccess(booking, agentId, manageableTypes)) {
-            throw new AccessDeniedException("This booking is not accessible to you");
-        }
-        return booking;
+        return findReadableBooking(id);
     }
 
     private BookingResponse toResponse(Booking b) {
